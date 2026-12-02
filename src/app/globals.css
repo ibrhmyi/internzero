@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Editorial Old";
+  src: url("/fonts/editorial-old-regular.otf") format("opentype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-medium.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0a0a09;
+  --bg-elev: #121210;
+  --bg-card: #161614;
+  --bg-hover: #1d1d1a;
+  --border: #262622;
+  --border-strong: #3a3a34;
+  --text: #f1f0ea;
+  --text-body: #d5d4cd;
+  --muted: #9e9d95;
+  --faint: #6c6b64;
+  --ready: #7ee28c;
+  --sent: #7db8ff;
+  --replied: #f7c96e;
+  --due: #ff917a;
+  --serif: "Editorial Old", "Iowan Old Style", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-serif-display {
+  font-family: var(--serif);
+}
+
+.font-mono-code {
+  font-family: var(--mono);
+}
+
+:where(a, button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Accessible post-interaction form validation (:user-invalid) */
+.field-input:user-invalid {
+  border-color: #ff7a6b;
+}
+.field-input:user-invalid + .field-error {
+  display: block;
+}
+.field-error {
+  display: none;
+  color: #ff917a;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
