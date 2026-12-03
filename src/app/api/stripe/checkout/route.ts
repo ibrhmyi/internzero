@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         demoUpgraded: true,
         profile,
-        url: `${getAppUrl()}/app?upgraded=${plan}`,
+        url: `/warmdoor/app?upgraded=${plan}`,
       });
     }
 

@@ -14,6 +14,8 @@ import {
   Sparkles,
   UserCheck,
 } from 'lucide-react';
+import { WarmdoorLogo } from '@/components/BrandMark';
+import { withBase } from '@/lib/base-path';
 import { PLANS, type OutreachItem, type UserProfile } from '@/lib/types';
 
 type FilterKey = 'todo' | 'ready' | 'due' | 'sent' | 'replied' | 'closed' | 'all';
@@ -63,16 +65,16 @@ function noteFor(item: OutreachItem, contactIdx: number): string {
 }
 
 function statusPillClasses(item: OutreachItem) {
-  if (item.followup_due) return 'border-[#ff917a]/60 text-[#ff917a]';
+  if (item.followup_due) return 'border-[#fed7aa] bg-[#fff7ed] text-[#c2410c]';
   switch (item.status) {
     case 'ready':
-      return 'border-[#7ee28c]/60 text-[#7ee28c]';
+      return 'border-[#bbf7d0] bg-[#ecfdf5] text-[#15803d]';
     case 'sent':
-      return 'border-[#7db8ff]/60 text-[#7db8ff]';
+      return 'border-[#bfdbfe] bg-[#eff6ff] text-[#1d4ed8]';
     case 'replied':
-      return 'border-[#f7c96e]/60 text-[#f7c96e]';
+      return 'border-[#fde68a] bg-[#fffbeb] text-[#b45309]';
     default:
-      return 'border-[#6c6b64]/60 text-[#9e9d95]';
+      return 'border-[#e6e3db] bg-[#f4f2ec] text-[#696862]';
   }
 }
 
@@ -178,7 +180,7 @@ export function WorkspaceApp({
     const nextCandidate = visible[currentIdx + 1]?.slug || visible[currentIdx - 1]?.slug || null;
     setBusy(true);
     try {
-      const res = await fetch('/api/outreach/action', {
+      const res = await fetch(withBase('/api/outreach/action'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug: current.slug, kind }),
@@ -207,7 +209,7 @@ export function WorkspaceApp({
     if (!current || !activeContact?.email || drafting) return;
     setDrafting(true);
     try {
-      const res = await fetch('/api/gmail/draft', {
+      const res = await fetch(withBase('/api/gmail/draft'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -241,7 +243,7 @@ export function WorkspaceApp({
     setGenerating(true);
     setUpgradeBanner(null);
     try {
-      const res = await fetch('/api/outreach/generate', {
+      const res = await fetch(withBase('/api/outreach/generate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ count: planSpec.dailyBatchLimit }),
@@ -263,7 +265,7 @@ export function WorkspaceApp({
         setFilter('todo');
         setSelectedSlug(data.added[0].slug);
         setContactIdx(0);
-        notify(`Generated ${data.added.length} new tailored founder pitches`);
+        notify(`Generated ${data.added.length} new tailored founder briefs`);
       } else if (data.reason) {
         notify(data.reason);
       }
@@ -308,26 +310,26 @@ export function WorkspaceApp({
   const pagePath = current ? `/u/${profile.handle}/for/${current.slug}` : '';
 
   return (
-    <div className="min-h-dvh bg-[#0a0a09] text-[#f1f0ea]">
+    <div className="min-h-dvh bg-[#fbfaf8] text-[#141413]">
       {/* Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#262622] px-5 py-3.5">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="font-serif-display text-2xl tracking-tight">jobhunter</Link>
-          <span className="rounded-full border border-[#3a3a34] bg-[#161614] px-2.5 py-0.5 font-mono-code text-[11px] text-[#f7c96e]">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e3db] bg-white px-5 py-3">
+        <div className="flex items-center gap-2.5">
+          <WarmdoorLogo />
+          <span className="rounded-full border border-[#fed7aa] bg-[#fff7ed] px-2.5 py-0.5 font-mono-code text-[11px] font-medium text-[#c2410c]">
             {planSpec.name}
           </span>
           {initialMode === 'demo' && (
-            <span className="hidden rounded-full border border-[#262622] px-2 py-0.5 font-mono-code text-[10px] text-[#9e9d95] sm:inline-block">
-              Local Demo Mode
+            <span className="hidden rounded-full border border-[#e6e3db] bg-[#f4f2ec] px-2 py-0.5 font-mono-code text-[10px] text-[#696862] sm:inline-block">
+              Interactive Demo
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 font-mono-code text-xs text-[#9e9d95]">
-          <span className="inline-flex items-center gap-2.5 text-[#f1f0ea]">
+        <div className="flex flex-wrap items-center gap-2.5 font-mono-code text-xs text-[#696862]">
+          <span className="inline-flex items-center gap-2 text-[#141413]">
             <b>{stats.contacted} / {profile.campaign_goal}</b>
             <span
-              className="h-1.5 w-28 overflow-hidden rounded-full border border-[#262622] bg-[#1c1c19]"
+              className="h-1.5 w-24 overflow-hidden rounded-full bg-[#e6e3db]"
               role="progressbar"
               aria-valuenow={stats.contacted}
               aria-valuemin={0}
@@ -335,21 +337,21 @@ export function WorkspaceApp({
               aria-label="Campaign progress"
             >
               <span
-                className="block h-full bg-gradient-to-r from-[#7ee28c] via-[#7db8ff] to-[#f7c96e] transition-all"
+                className="block h-full bg-[#f26522] transition-all"
                 style={{ width: `${pct}%` }}
               />
             </span>
           </span>
-          <span className="rounded-full border border-[#262622] bg-[#121210] px-2.5 py-1">
-            <b className="text-[#f1f0ea]">{stats.todo}</b> to do
+          <span className="rounded-md border border-[#e6e3db] bg-[#fbfaf8] px-2 py-1">
+            <b className="text-[#141413]">{stats.todo}</b> to do
           </span>
           {stats.due > 0 && (
-            <span className="rounded-full border border-[#ff917a]/50 bg-[#ff917a]/10 px-2.5 py-1 text-[#ff917a]">
+            <span className="rounded-md border border-[#fed7aa] bg-[#fff7ed] px-2 py-1 text-[#c2410c]">
               <b>{stats.due}</b> due
             </span>
           )}
-          <span className="rounded-full border border-[#262622] bg-[#121210] px-2.5 py-1">
-            <b className="text-[#f1f0ea]">{stats.replied}</b> replied
+          <span className="rounded-md border border-[#e6e3db] bg-[#fbfaf8] px-2 py-1">
+            <b className="text-[#141413]">{stats.replied}</b> replied
           </span>
         </div>
 
@@ -358,34 +360,34 @@ export function WorkspaceApp({
             type="button"
             disabled={generating}
             onClick={handleGenerateBatch}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#f1f0ea] px-3.5 py-1.5 font-mono-code text-xs font-medium text-[#0a0a09] hover:bg-white disabled:opacity-60"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#f26522] px-3.5 py-1.5 text-xs font-medium text-white shadow-2xs hover:bg-[#d95314] disabled:opacity-60"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            {generating ? 'Matching…' : `Generate +${planSpec.dailyBatchLimit}`}
+            {generating ? 'Matching…' : `Match +${planSpec.dailyBatchLimit}`}
           </button>
 
           <Link
             href="/onboarding"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#262622] bg-[#121210] px-3 py-1.5 font-mono-code text-xs text-[#d5d4cd] hover:border-[#3a3a34] hover:text-[#f1f0ea]"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#e6e3db] bg-white px-3 py-1.5 text-xs font-medium text-[#3d3c39] hover:border-[#cfcbc0] hover:text-[#141413]"
           >
             <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Proof Bank
           </Link>
 
           <Link
             href="/pricing"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3a3a34] bg-[#161614] px-3 py-1.5 font-mono-code text-xs text-[#f7c96e] hover:border-[#f7c96e]"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#e6e3db] bg-white px-3 py-1.5 text-xs font-medium text-[#c2410c] hover:border-[#f26522]"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             {profile.plan === 'free' ? 'Upgrade' : 'Plan'}
           </Link>
 
-          <div className="inline-flex rounded-lg border border-[#262622] bg-[#121210] p-0.5" role="group" aria-label="View mode">
+          <div className="inline-flex rounded-lg border border-[#e6e3db] bg-[#f4f2ec] p-0.5" role="group" aria-label="View mode">
             <button
               type="button"
               aria-pressed={view === 'focus'}
               onClick={() => setView('focus')}
-              className={`rounded-md px-2.5 py-1 font-mono-code text-xs ${
-                view === 'focus' ? 'bg-[#f1f0ea] font-medium text-[#0a0a09]' : 'text-[#9e9d95]'
+              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                view === 'focus' ? 'bg-white text-[#141413] shadow-2xs' : 'text-[#696862]'
               }`}
             >
               Queue
@@ -394,8 +396,8 @@ export function WorkspaceApp({
               type="button"
               aria-pressed={view === 'table'}
               onClick={() => setView('table')}
-              className={`rounded-md px-2.5 py-1 font-mono-code text-xs ${
-                view === 'table' ? 'bg-[#f1f0ea] font-medium text-[#0a0a09]' : 'text-[#9e9d95]'
+              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                view === 'table' ? 'bg-white text-[#141413] shadow-2xs' : 'text-[#696862]'
               }`}
             >
               Pipeline
@@ -404,21 +406,21 @@ export function WorkspaceApp({
         </div>
       </header>
 
-      {/* Upgrade gate banner when free trial hits limit */}
+      {/* Upgrade gate banner */}
       {upgradeBanner && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f7c96e]/30 bg-[#f7c96e]/10 px-5 py-3">
-          <p className="font-mono-code text-xs text-[#f7c96e]">{upgradeBanner}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#fed7aa] bg-[#fff7ed] px-5 py-2.5">
+          <p className="text-xs font-medium text-[#9a3412]">{upgradeBanner}</p>
           <div className="flex items-center gap-2">
             <Link
               href="/pricing"
-              className="rounded-lg bg-[#f1f0ea] px-3.5 py-1.5 font-mono-code text-xs font-medium text-[#0a0a09] hover:bg-white"
+              className="rounded-lg bg-[#f26522] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#d95314]"
             >
               Unlock 10/day ($79/mo or $99 Sprint) →
             </Link>
             <button
               type="button"
               onClick={() => setUpgradeBanner(null)}
-              className="rounded-md px-2 py-1 font-mono-code text-xs text-[#f7c96e] hover:bg-[#f7c96e]/10"
+              className="rounded-md px-2 py-1 text-xs text-[#9a3412] hover:bg-[#ffedd5]"
             >
               Dismiss
             </button>
@@ -427,7 +429,7 @@ export function WorkspaceApp({
       )}
 
       {/* Filter Tabs + Search */}
-      <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262622] px-5">
+      <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e3db] bg-[#fbfaf8] px-5">
         <div className="flex items-stretch gap-1 overflow-x-auto" role="tablist" aria-label="Status filters">
           {FILTERS.map(([key, label]) => {
             const n = items.filter((c) => matchesFilter(c, key)).length;
@@ -439,20 +441,20 @@ export function WorkspaceApp({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(key)}
-                className={`relative flex min-h-11 shrink-0 items-center gap-1.5 px-3 font-mono-code text-xs transition ${
-                  active ? 'text-[#f1f0ea]' : 'text-[#9e9d95] hover:text-[#f1f0ea]'
+                className={`relative flex min-h-11 shrink-0 items-center gap-1.5 px-3 text-xs font-medium transition ${
+                  active ? 'text-[#141413]' : 'text-[#696862] hover:text-[#141413]'
                 }`}
               >
                 {label}
-                <span className="text-[11px] text-[#6c6b64]">{n}</span>
-                {active && <span className="absolute inset-x-2 bottom-0 border-b-2 border-[#f1f0ea]" aria-hidden="true" />}
+                <span className="font-mono-code text-[11px] text-[#9a9890]">{n}</span>
+                {active && <span className="absolute inset-x-2 bottom-0 border-b-2 border-[#f26522]" aria-hidden="true" />}
               </button>
             );
           })}
         </div>
 
         <div className="relative py-2">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6c6b64]" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9a9890]" aria-hidden="true" />
           <label htmlFor="queue-search" className="visually-hidden">Search startups</label>
           <input
             ref={searchRef}
@@ -461,7 +463,7 @@ export function WorkspaceApp({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search startup or founder…"
-            className="w-60 rounded-lg border border-[#262622] bg-[#121210] py-1.5 pl-8 pr-3 font-mono-code text-xs text-[#f1f0ea] placeholder:text-[#6c6b64]"
+            className="w-60 rounded-lg border border-[#e6e3db] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141413] placeholder:text-[#9a9890]"
           />
         </div>
       </section>
@@ -469,11 +471,11 @@ export function WorkspaceApp({
       {/* Main Content */}
       {view === 'table' ? (
         <main className="p-5">
-          <div className="overflow-x-auto rounded-2xl border border-[#262622] bg-[#121210]">
+          <div className="overflow-x-auto rounded-xl border border-[#e6e3db] bg-white shadow-2xs">
             <table className="w-full min-w-[720px] border-collapse text-left">
               <caption className="visually-hidden">Full outreach pipeline</caption>
               <thead>
-                <tr className="border-b border-[#262622] bg-[#161614] font-mono-code text-[11px] uppercase tracking-wider text-[#9e9d95]">
+                <tr className="border-b border-[#e6e3db] bg-[#fbfaf8] font-mono-code text-[11px] uppercase tracking-wider text-[#696862]">
                   <th scope="col" className="px-4 py-3">Company</th>
                   <th scope="col" className="px-4 py-3">Contact</th>
                   <th scope="col" className="px-4 py-3">Email</th>
@@ -492,15 +494,15 @@ export function WorkspaceApp({
                         setContactIdx(0);
                         setView('focus');
                       }}
-                      className="cursor-pointer border-b border-[#262622] transition last:border-b-0 hover:bg-[#1a1a17]"
+                      className="cursor-pointer border-b border-[#efede7] transition last:border-b-0 hover:bg-[#fbfaf8]"
                     >
                       <td className="px-4 py-3.5">
-                        <div className="font-medium text-[#f1f0ea]">{c.company}</div>
-                        <div className="font-mono-code text-[11px] text-[#9e9d95]">{c.stage}</div>
+                        <div className="font-semibold text-[#141413]">{c.company}</div>
+                        <div className="font-mono-code text-[11px] text-[#696862]">{c.stage}</div>
                       </td>
                       <td className="px-4 py-3.5 text-sm">
-                        <div>{p?.name || '—'}</div>
-                        <div className="font-mono-code text-[11px] text-[#9e9d95]">{p?.title}</div>
+                        <div className="font-medium">{p?.name || '—'}</div>
+                        <div className="font-mono-code text-[11px] text-[#696862]">{p?.title}</div>
                       </td>
                       <td className="px-4 py-3.5 font-mono-code text-xs">
                         {p?.email && (
@@ -510,7 +512,7 @@ export function WorkspaceApp({
                               e.stopPropagation();
                               copy(p.email, 'email');
                             }}
-                            className="rounded border border-[#262622] bg-[#0a0a09] px-2 py-1 text-[#d5d4cd] hover:border-[#3a3a34]"
+                            className="rounded border border-[#e6e3db] bg-[#fbfaf8] px-2 py-1 text-[#141413] hover:border-[#cfcbc0]"
                           >
                             {p.email}
                           </button>
@@ -521,7 +523,7 @@ export function WorkspaceApp({
                           <Link
                             href={`/u/${profile.handle}/for/${c.slug}`}
                             target="_blank"
-                            className="underline decoration-[#3a3a34] underline-offset-4 hover:decoration-[#f1f0ea]"
+                            className="text-[#f26522] underline underline-offset-4"
                           >
                             /for/{c.slug}
                           </Link>
@@ -530,7 +532,7 @@ export function WorkspaceApp({
                               href={p.linkedin}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-[#9e9d95] hover:text-[#f1f0ea]"
+                              className="text-[#696862] hover:text-[#141413]"
                             >
                               LinkedIn ↗
                             </a>
@@ -538,7 +540,7 @@ export function WorkspaceApp({
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono-code text-[11px] ${statusPillClasses(c)}`}>
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono-code text-[11px] font-medium ${statusPillClasses(c)}`}>
                           <span aria-hidden="true">{c.followup_due ? GLYPH.due : GLYPH[c.status]}</span>
                           {c.followup_due ? `follow-up ${c.followup_due.n + 1} due` : c.status}
                         </span>
@@ -549,19 +551,19 @@ export function WorkspaceApp({
               </tbody>
             </table>
             {visible.length === 0 && (
-              <p className="p-10 text-center font-mono-code text-xs text-[#9e9d95]">No startups match this filter.</p>
+              <p className="p-10 text-center font-mono-code text-xs text-[#696862]">No startups match this filter.</p>
             )}
           </div>
         </main>
       ) : (
-        <main className="grid min-h-[calc(100dvh-118px)] lg:grid-cols-[330px_minmax(0,1fr)]">
+        <main className="grid min-h-[calc(100dvh-112px)] lg:grid-cols-[320px_minmax(0,1fr)]">
           {/* Left Queue Rail */}
-          <aside className="flex max-h-[320px] flex-col border-b border-[#262622] lg:sticky lg:top-0 lg:max-h-[calc(100dvh-118px)] lg:border-b-0 lg:border-r">
-            <div className="flex items-center justify-between border-b border-[#262622] px-4 py-2.5 font-mono-code text-[11px] uppercase tracking-wider text-[#9e9d95]">
+          <aside className="flex max-h-[300px] flex-col border-b border-[#e6e3db] bg-white lg:sticky lg:top-0 lg:max-h-[calc(100dvh-112px)] lg:border-b-0 lg:border-r">
+            <div className="flex items-center justify-between border-b border-[#efede7] px-4 py-2.5 font-mono-code text-[11px] uppercase tracking-wider text-[#696862]">
               <span>{FILTERS.find(([k]) => k === filter)?.[1]}</span>
               <span>{visible.length ? `${currentIdx + 1} / ${visible.length}` : `0 (${availableStartupsCount} indexed)`}</span>
             </div>
-            <ul className="space-y-1.5 overflow-y-auto p-2.5" role="list">
+            <ul className="space-y-1 overflow-y-auto p-2" role="list">
               {visible.map((c) => {
                 const p = c.contacts[0];
                 const active = c.slug === current?.slug;
@@ -574,61 +576,64 @@ export function WorkspaceApp({
                         setSelectedSlug(c.slug);
                         setContactIdx(0);
                       }}
-                      className={`grid w-full gap-1 rounded-xl border p-3 text-left transition ${
+                      className={`grid w-full gap-1 rounded-lg border p-3 text-left transition ${
                         active
-                          ? 'border-[#3a3a34] bg-[#161614] shadow-[inset_3px_0_0_#f1f0ea]'
-                          : 'border-transparent hover:border-[#262622] hover:bg-[#121210]'
+                          ? 'border-[#cfcbc0] bg-[#fbfaf8] shadow-[inset_3px_0_0_#f26522]'
+                          : 'border-transparent hover:border-[#efede7] hover:bg-[#fbfaf8]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-[#f1f0ea]">{c.company}</span>
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono-code text-[10px] ${statusPillClasses(c)}`}>
+                        <span className="text-sm font-semibold text-[#141413]">{c.company}</span>
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono-code text-[10px] font-medium ${statusPillClasses(c)}`}>
                           <span aria-hidden="true">{c.followup_due ? GLYPH.due : GLYPH[c.status]}</span>
                           {c.followup_due ? 'due' : c.status}
                         </span>
                       </div>
-                      <span className="font-mono-code text-xs text-[#d5d4cd]">
+                      <span className="text-xs text-[#3d3c39]">
                         {p?.name}{p?.title ? ` · ${p.title}` : ''}
                       </span>
-                      <span className="truncate font-mono-code text-[11px] text-[#9e9d95]">{c.stage}</span>
+                      <span className="truncate font-mono-code text-[11px] text-[#696862]">{c.stage}</span>
                     </button>
                   </li>
                 );
               })}
             </ul>
             {visible.length === 0 && (
-              <p className="p-6 text-center font-mono-code text-xs text-[#9e9d95]">Queue clear.</p>
+              <p className="p-6 text-center font-mono-code text-xs text-[#696862]">Queue clear.</p>
             )}
           </aside>
 
           {/* Right Focus Stage */}
-          <section className="mx-auto w-full max-w-[920px] px-5 pb-20 pt-7 sm:px-9">
+          <section className="mx-auto w-full max-w-[900px] px-5 pb-20 pt-6 sm:px-8">
             {!current ? (
-              <div className="mt-8 rounded-2xl border border-dashed border-[#3a3a34] p-12 text-center">
-                <h1 className="font-serif-display text-4xl">Inbox zero for today.</h1>
-                <p className="mx-auto mt-3 max-w-md text-sm text-[#9e9d95]">
-                  Every ready startup in this filter is handled. Click Generate to match fresh funded startups from the
-                  shared index.
+              <div className="mt-8 rounded-xl border border-dashed border-[#cfcbc0] bg-white p-12 text-center">
+                <h1 className="text-2xl font-semibold tracking-tight">Queue clear for today.</h1>
+                <p className="mx-auto mt-2 max-w-md text-sm text-[#696862]">
+                  Every startup in this view is handled. Match fresh funded startups from the shared index to keep
+                  moving.
                 </p>
                 <button
                   type="button"
                   onClick={handleGenerateBatch}
                   disabled={generating}
-                  className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#f1f0ea] px-5 py-2.5 font-mono-code text-xs font-medium text-[#0a0a09] hover:bg-white"
+                  className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#f26522] px-4 py-2 text-xs font-medium text-white hover:bg-[#d95314]"
                 >
-                  <Plus className="h-4 w-4" /> Generate next batch (+{planSpec.dailyBatchLimit})
+                  <Plus className="h-4 w-4" /> Match next batch (+{planSpec.dailyBatchLimit})
                 </button>
               </div>
             ) : (
-              <article className="space-y-6">
+              <article className="space-y-5">
                 {/* Company Header */}
-                <div className="space-y-3 border-b border-[#262622] pb-6">
+                <div className="rounded-xl border border-[#e6e3db] bg-white p-5 shadow-2xs">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h1 className="font-serif-display text-4xl leading-none tracking-tight sm:text-5xl">
-                      {current.company}
-                    </h1>
-                    <div className="flex items-center gap-2">
-                      <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono-code text-[11px] ${statusPillClasses(current)}`}>
+                    <div>
+                      <h1 className="text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#141413]">
+                        {current.company}
+                      </h1>
+                      <p className="mt-1.5 max-w-[66ch] text-sm leading-relaxed text-[#52514d]">{current.one_liner}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono-code text-[11px] font-medium ${statusPillClasses(current)}`}>
                         <span aria-hidden="true">{current.followup_due ? GLYPH.due : GLYPH[current.status]}</span>
                         {current.followup_due ? `follow-up ${current.followup_due.n + 1} due` : current.status}
                       </span>
@@ -637,7 +642,7 @@ export function WorkspaceApp({
                         disabled={currentIdx <= 0}
                         onClick={() => step(-1)}
                         aria-label="Previous startup"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#262622] text-[#d5d4cd] hover:border-[#3a3a34] disabled:opacity-40"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e6e3db] bg-white text-[#3d3c39] hover:border-[#cfcbc0] disabled:opacity-40"
                       >
                         <ArrowLeft className="h-3.5 w-3.5" />
                       </button>
@@ -646,51 +651,49 @@ export function WorkspaceApp({
                         disabled={currentIdx >= visible.length - 1}
                         onClick={() => step(1)}
                         aria-label="Next startup"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#262622] text-[#d5d4cd] hover:border-[#3a3a34] disabled:opacity-40"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e6e3db] bg-white text-[#3d3c39] hover:border-[#cfcbc0] disabled:opacity-40"
                       >
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
 
-                  <p className="max-w-[68ch] text-[15px] leading-relaxed text-[#d5d4cd]">{current.one_liner}</p>
-
-                  <div className="flex flex-wrap gap-2 font-mono-code text-xs text-[#9e9d95]">
-                    <span className="rounded-md border border-[#262622] bg-[#121210] px-2.5 py-1">{current.stage}</span>
-                    <span className="rounded-md border border-[#262622] bg-[#121210] px-2.5 py-1">{current.hq}</span>
+                  <div className="mt-3.5 flex flex-wrap gap-2 font-mono-code text-[11px] text-[#52514d]">
+                    <span className="rounded-md border border-[#efede7] bg-[#fbfaf8] px-2.5 py-1">{current.stage}</span>
+                    <span className="rounded-md border border-[#efede7] bg-[#fbfaf8] px-2.5 py-1">{current.hq}</span>
                     {current.sent_on && (
-                      <span className="rounded-md border border-[#7db8ff]/30 bg-[#7db8ff]/10 px-2.5 py-1 text-[#7db8ff]">
+                      <span className="rounded-md border border-[#bfdbfe] bg-[#eff6ff] px-2.5 py-1 text-[#1d4ed8]">
                         Sent {current.sent_on}
                       </span>
                     )}
                   </div>
 
                   {current.fit_note && (
-                    <p className="rounded-lg border-l-2 border-[#3a3a34] bg-[#121210] px-3.5 py-2 font-mono-code text-xs text-[#b8b7af]">
+                    <p className="mt-3 rounded-lg border-l-2 border-[#f26522] bg-[#fffaf6] px-3 py-2 font-mono-code text-xs text-[#52514d]">
                       {current.fit_note}
                     </p>
                   )}
 
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[#efede7] pt-3.5">
                     <button
                       type="button"
-                      onClick={() => setPreviewUrl({ url: pagePath, title: `For ${current.company}` })}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3a3a34] bg-[#161614] px-3 py-1.5 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
+                      onClick={() => setPreviewUrl({ url: pagePath, title: `Brief for ${current.company}` })}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#cfcbc0] bg-white px-3 py-1.5 text-xs font-medium text-[#141413] hover:border-[#141413]"
                     >
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Preview /for/{current.slug}
                     </button>
                     <Link
                       href={pagePath}
                       target="_blank"
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#262622] px-3 py-1.5 font-mono-code text-xs text-[#d5d4cd] hover:border-[#3a3a34] hover:text-[#f1f0ea]"
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-1.5 text-xs font-medium text-[#3d3c39] hover:border-[#cfcbc0] hover:text-[#141413]"
                     >
-                      Open pitch page <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      Open live brief <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                     <a
                       href={current.website}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#262622] px-3 py-1.5 font-mono-code text-xs text-[#9e9d95] hover:border-[#3a3a34] hover:text-[#f1f0ea]"
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#e6e3db] px-3 py-1.5 text-xs text-[#696862] hover:border-[#cfcbc0] hover:text-[#141413]"
                     >
                       Website ↗
                     </a>
@@ -698,71 +701,65 @@ export function WorkspaceApp({
                 </div>
 
                 {/* Founder Switcher */}
-                <div>
-                  <div className="mb-2.5 flex items-center justify-between font-mono-code text-[11px] uppercase tracking-widest text-[#9e9d95]">
-                    <span>Recipient</span>
-                    <span>{current.contacts.length} founder{current.contacts.length === 1 ? '' : 's'}</span>
-                  </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {current.contacts.map((person, idx) => {
-                      const active = idx === contactIdx;
-                      return (
-                        <div
-                          key={`${person.name}-${idx}`}
-                          className={`rounded-xl border p-3.5 transition ${
-                            active ? 'border-[#f1f0ea] bg-[#161614]' : 'border-[#262622] bg-[#121210]'
-                          }`}
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {current.contacts.map((person, idx) => {
+                    const active = idx === contactIdx;
+                    return (
+                      <div
+                        key={`${person.name}-${idx}`}
+                        className={`rounded-xl border p-3.5 transition ${
+                          active ? 'border-[#141413] bg-white shadow-2xs' : 'border-[#e6e3db] bg-white/60'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setContactIdx(idx)}
+                          className="flex w-full items-start justify-between gap-2 text-left"
                         >
-                          <button
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setContactIdx(idx)}
-                            className="flex w-full items-start justify-between gap-2 text-left"
+                          <span>
+                            <span className="block text-sm font-semibold text-[#141413]">{person.name}</span>
+                            <span className="block font-mono-code text-[11px] text-[#696862]">{person.title}</span>
+                          </span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 font-mono-code text-[10px] font-medium ${
+                              person.email_confidence === 'verified'
+                                ? 'border-[#bbf7d0] bg-[#ecfdf5] text-[#15803d]'
+                                : 'border-[#fde68a] bg-[#fffbeb] text-[#b45309]'
+                            }`}
                           >
-                            <span>
-                              <span className="block text-sm font-semibold text-[#f1f0ea]">{person.name}</span>
-                              <span className="block font-mono-code text-[11px] text-[#9e9d95]">{person.title}</span>
-                            </span>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 font-mono-code text-[10px] ${
-                                person.email_confidence === 'verified'
-                                  ? 'border-[#7ee28c]/50 text-[#7ee28c]'
-                                  : 'border-[#f7c96e]/50 text-[#f7c96e]'
-                              }`}
+                            {person.email_confidence}
+                          </span>
+                        </button>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          {person.email && (
+                            <button
+                              type="button"
+                              onClick={() => copy(person.email, 'email address')}
+                              className="rounded-md border border-[#e6e3db] bg-[#fbfaf8] px-2.5 py-1 font-mono-code text-xs text-[#141413] hover:border-[#cfcbc0]"
                             >
-                              {person.email_confidence}
-                            </span>
-                          </button>
-                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                            {person.email && (
-                              <button
-                                type="button"
-                                onClick={() => copy(person.email, 'email address')}
-                                className="rounded-md border border-[#262622] bg-[#0a0a09] px-2.5 py-1 font-mono-code text-xs text-[#d5d4cd] hover:border-[#3a3a34]"
-                              >
-                                {person.email}
-                              </button>
-                            )}
-                            {person.linkedin && (
-                              <a
-                                href={person.linkedin}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="rounded-md border border-[#262622] px-2.5 py-1 font-mono-code text-[11px] text-[#9e9d95] hover:border-[#3a3a34] hover:text-[#f1f0ea]"
-                              >
-                                LinkedIn ↗
-                              </a>
-                            )}
-                          </div>
+                              {person.email}
+                            </button>
+                          )}
+                          {person.linkedin && (
+                            <a
+                              href={person.linkedin}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-md border border-[#e6e3db] px-2.5 py-1 font-mono-code text-[11px] text-[#696862] hover:border-[#cfcbc0] hover:text-[#141413]"
+                            >
+                              LinkedIn ↗
+                            </a>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Tabbed Outreach Composer */}
-                <div className="overflow-hidden rounded-2xl border border-[#262622] bg-[#121210]">
-                  <div className="flex items-stretch gap-1 border-b border-[#262622] bg-[#161614] px-3" role="tablist" aria-label="Outreach channels">
+                <div className="overflow-hidden rounded-xl border border-[#e6e3db] bg-white shadow-2xs">
+                  <div className="flex items-stretch gap-1 border-b border-[#e6e3db] bg-[#fbfaf8] px-3" role="tablist" aria-label="Outreach channels">
                     {(
                       [
                         ['email', `Email · ${wordCount}w`],
@@ -778,12 +775,12 @@ export function WorkspaceApp({
                           role="tab"
                           aria-selected={active}
                           onClick={() => setMsgTab(tabKey)}
-                          className={`relative min-h-11 px-3 font-mono-code text-xs ${
-                            active ? 'text-[#f1f0ea]' : 'text-[#9e9d95] hover:text-[#f1f0ea]'
+                          className={`relative min-h-11 px-3 text-xs font-medium ${
+                            active ? 'text-[#141413]' : 'text-[#696862] hover:text-[#141413]'
                           }`}
                         >
                           {label}
-                          {active && <span className="absolute inset-x-2 bottom-0 border-b-2 border-[#f1f0ea]" aria-hidden="true" />}
+                          {active && <span className="absolute inset-x-2 bottom-0 border-b-2 border-[#f26522]" aria-hidden="true" />}
                         </button>
                       );
                     })}
@@ -791,33 +788,33 @@ export function WorkspaceApp({
 
                   {msgTab === 'email' && (
                     <div role="tabpanel" className="space-y-4 p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262622] pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#efede7] pb-3">
                         <div className="text-sm">
-                          <span className="mr-2 font-mono-code text-[11px] uppercase tracking-wider text-[#9e9d95]">Subject</span>
-                          <span className="font-medium text-[#f1f0ea]">{current.email_subject}</span>
+                          <span className="mr-2 font-mono-code text-[11px] uppercase tracking-wider text-[#696862]">Subject</span>
+                          <span className="font-medium text-[#141413]">{current.email_subject}</span>
                         </div>
                         <button
                           type="button"
                           onClick={() => copy(current.email_subject, 'subject')}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#262622] px-2.5 py-1 font-mono-code text-[11px] text-[#d5d4cd] hover:border-[#3a3a34]"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#e6e3db] px-2.5 py-1 text-[11px] font-medium text-[#3d3c39] hover:border-[#cfcbc0]"
                         >
                           <Copy className="h-3 w-3" aria-hidden="true" /> Copy subject
                         </button>
                       </div>
 
-                      <div className="whitespace-pre-wrap rounded-xl border border-[#262622] bg-[#0a0a09] p-5 text-[14.5px] leading-relaxed text-[#f1f0ea]">
+                      <div className="whitespace-pre-wrap rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4 text-[14px] leading-relaxed text-[#141413]">
                         {emailBody}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <span className="font-mono-code text-xs text-[#9e9d95]">
+                        <span className="font-mono-code text-xs text-[#696862]">
                           To: {activeContact?.email || 'no email'} · {wordCount} words
                         </span>
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() => copy(emailBody, 'email body')}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3a3a34] bg-[#161614] px-3.5 py-1.5 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141413] hover:border-[#141413]"
                           >
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy email
                           </button>
@@ -826,7 +823,7 @@ export function WorkspaceApp({
                               type="button"
                               disabled={drafting}
                               onClick={handleSaveGmailDraft}
-                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3a3a34] bg-[#161614] px-3.5 py-1.5 font-mono-code text-xs text-[#7ee28c] hover:border-[#7ee28c] disabled:opacity-50"
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] px-3.5 py-1.5 text-xs font-medium text-[#15803d] hover:border-[#15803d] disabled:opacity-50"
                             >
                               {drafting ? 'Saving…' : current.gmail_draft_id ? '✓ Gmail Draft saved' : 'Save Gmail Draft'}
                             </button>
@@ -834,7 +831,7 @@ export function WorkspaceApp({
                           {activeContact?.email && (
                             <a
                               href={`mailto:${encodeURIComponent(activeContact.email)}?subject=${encodeURIComponent(current.email_subject)}&body=${encodeURIComponent(emailBody)}`}
-                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#f1f0ea] px-4 py-1.5 font-mono-code text-xs font-medium text-[#0a0a09] hover:bg-white"
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#141413] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#2b2a28]"
                             >
                               <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Open in mail app ↗
                             </a>
@@ -846,16 +843,16 @@ export function WorkspaceApp({
 
                   {msgTab === 'linkedin' && (
                     <div role="tabpanel" className="space-y-4 p-5">
-                      <div className="whitespace-pre-wrap rounded-xl border border-[#262622] bg-[#0a0a09] p-5 text-[14.5px] leading-relaxed text-[#f1f0ea]">
+                      <div className="whitespace-pre-wrap rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4 text-[14px] leading-relaxed text-[#141413]">
                         {linkedinNote}
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <span className="font-mono-code text-xs text-[#9e9d95]">{linkedinNote.length} / 300 chars</span>
+                        <span className="font-mono-code text-xs text-[#696862]">{linkedinNote.length} / 300 chars</span>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => copy(linkedinNote, 'LinkedIn note')}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3a3a34] bg-[#161614] px-3.5 py-1.5 font-mono-code text-xs text-[#f1f0ea]"
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141413]"
                           >
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy note
                           </button>
@@ -864,7 +861,7 @@ export function WorkspaceApp({
                               href={activeContact.linkedin}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#f1f0ea] px-4 py-1.5 font-mono-code text-xs font-medium text-[#0a0a09]"
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#141413] px-4 py-1.5 text-xs font-medium text-white"
                             >
                               Open LinkedIn ↗
                             </a>
@@ -881,21 +878,21 @@ export function WorkspaceApp({
                         return (
                           <div
                             key={n}
-                            className={`rounded-xl border bg-[#0a0a09] p-4 ${
-                              isDue ? 'border-[#ff917a]/60' : 'border-[#262622]'
+                            className={`rounded-lg border bg-[#fbfaf8] p-4 ${
+                              isDue ? 'border-[#f26522]' : 'border-[#e6e3db]'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2 font-mono-code text-xs text-[#9e9d95]">
+                            <div className="flex items-center justify-between gap-2 font-mono-code text-xs text-[#696862]">
                               <span>Follow-up {n + 1} · Day {n === 0 ? 4 : 10}{isDue ? ' · DUE NOW' : ''}</span>
                               <button
                                 type="button"
                                 onClick={() => copy(f, `follow-up ${n + 1}`)}
-                                className="rounded-md border border-[#262622] px-2.5 py-1 text-[11px] text-[#f1f0ea] hover:border-[#3a3a34]"
+                                className="rounded-md border border-[#e6e3db] bg-white px-2.5 py-1 text-[11px] font-medium text-[#141413] hover:border-[#cfcbc0]"
                               >
                                 Copy
                               </button>
                             </div>
-                            <p className="mt-2.5 text-sm leading-relaxed text-[#f1f0ea]">{f}</p>
+                            <p className="mt-2 text-sm leading-relaxed text-[#141413]">{f}</p>
                           </div>
                         );
                       })}
@@ -904,14 +901,14 @@ export function WorkspaceApp({
                 </div>
 
                 {/* Action Dock */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3a3a34] bg-[#161614] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e6e3db] bg-white p-4 shadow-2xs">
                   <div className="flex flex-wrap gap-2">
                     {current.status === 'ready' && (
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => runAction('SEND')}
-                        className="inline-flex min-h-10 items-center rounded-lg bg-[#f1f0ea] px-4 py-2 font-mono-code text-xs font-medium text-[#0a0a09] hover:bg-white disabled:opacity-50"
+                        className="inline-flex min-h-10 items-center rounded-lg bg-[#f26522] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#d95314] disabled:opacity-50"
                       >
                         Mark sent &amp; next →
                       </button>
@@ -921,7 +918,7 @@ export function WorkspaceApp({
                         type="button"
                         disabled={busy}
                         onClick={() => runAction('FOLLOWUP')}
-                        className="inline-flex min-h-10 items-center rounded-lg bg-[#ff917a] px-4 py-2 font-mono-code text-xs font-medium text-[#0a0a09]"
+                        className="inline-flex min-h-10 items-center rounded-lg bg-[#f26522] px-4 py-2 text-xs font-medium text-white"
                       >
                         Mark follow-up {current.followup_due.n + 1} sent →
                       </button>
@@ -931,7 +928,7 @@ export function WorkspaceApp({
                         type="button"
                         disabled={busy}
                         onClick={() => runAction('REPLIED')}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-[#3a3a34] bg-[#121210] px-3.5 py-2 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-2 text-xs font-medium text-[#141413] hover:border-[#141413]"
                       >
                         They replied
                       </button>
@@ -944,7 +941,7 @@ export function WorkspaceApp({
                         type="button"
                         disabled={busy}
                         onClick={() => runAction('CLOSE')}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-[#262622] px-3.5 py-2 font-mono-code text-xs text-[#9e9d95] hover:border-[#3a3a34] hover:text-[#f1f0ea]"
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[#e6e3db] px-3.5 py-2 text-xs text-[#696862] hover:border-[#cfcbc0] hover:text-[#141413]"
                       >
                         Skip / Close
                       </button>
@@ -954,7 +951,7 @@ export function WorkspaceApp({
                         type="button"
                         disabled={busy}
                         onClick={() => runAction('UNDO')}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-[#262622] px-3.5 py-2 font-mono-code text-xs text-[#9e9d95] hover:border-[#3a3a34] hover:text-[#f1f0ea]"
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[#e6e3db] px-3.5 py-2 text-xs text-[#696862] hover:border-[#cfcbc0] hover:text-[#141413]"
                       >
                         Undo → ready
                       </button>
@@ -962,11 +959,11 @@ export function WorkspaceApp({
                   </div>
                 </div>
 
-                <div className="hidden flex-wrap gap-4 font-mono-code text-[11px] text-[#6c6b64] sm:flex" aria-hidden="true">
-                  <span><kbd className="rounded border border-[#3a3a34] bg-[#121210] px-1.5 py-0.5 text-[#9e9d95]">J</kbd> / <kbd className="rounded border border-[#3a3a34] bg-[#121210] px-1.5 py-0.5 text-[#9e9d95]">K</kbd> navigate</span>
-                  <span><kbd className="rounded border border-[#3a3a34] bg-[#121210] px-1.5 py-0.5 text-[#9e9d95]">C</kbd> copy email</span>
-                  <span><kbd className="rounded border border-[#3a3a34] bg-[#121210] px-1.5 py-0.5 text-[#9e9d95]">L</kbd> copy LinkedIn</span>
-                  <span><kbd className="rounded border border-[#3a3a34] bg-[#121210] px-1.5 py-0.5 text-[#9e9d95]">S</kbd> mark sent</span>
+                <div className="hidden flex-wrap gap-4 font-mono-code text-[11px] text-[#696862] sm:flex" aria-hidden="true">
+                  <span><kbd className="rounded border border-[#e6e3db] bg-white px-1.5 py-0.5 text-[#3d3c39]">J</kbd> / <kbd className="rounded border border-[#e6e3db] bg-white px-1.5 py-0.5 text-[#3d3c39]">K</kbd> navigate</span>
+                  <span><kbd className="rounded border border-[#e6e3db] bg-white px-1.5 py-0.5 text-[#3d3c39]">C</kbd> copy email</span>
+                  <span><kbd className="rounded border border-[#e6e3db] bg-white px-1.5 py-0.5 text-[#3d3c39]">L</kbd> copy LinkedIn</span>
+                  <span><kbd className="rounded border border-[#e6e3db] bg-white px-1.5 py-0.5 text-[#3d3c39]">S</kbd> mark sent</span>
                 </div>
               </article>
             )}
@@ -974,7 +971,7 @@ export function WorkspaceApp({
         </main>
       )}
 
-      {/* Native <dialog> preview for /u/<handle>/for/<slug> */}
+      {/* Native <dialog> preview */}
       <dialog
         ref={dialogRef}
         onCancel={closePreview}
@@ -982,44 +979,44 @@ export function WorkspaceApp({
           if (e.target === e.currentTarget) closePreview();
         }}
         aria-labelledby="preview-heading"
-        className="m-auto h-[84dvh] w-[min(920px,94vw)] overflow-hidden rounded-2xl border border-[#3a3a34] bg-[#0a0a09] p-0 text-[#f1f0ea] backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+        className="m-auto h-[84dvh] w-[min(920px,94vw)] overflow-hidden rounded-xl border border-[#cfcbc0] bg-white p-0 text-[#141413] shadow-2xl backdrop:bg-black/45 backdrop:backdrop-blur-xs"
       >
         {previewUrl && (
           <div className="flex h-full flex-col">
-            <div className="flex items-center justify-between border-b border-[#262622] bg-[#161614] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-[#e6e3db] bg-[#fbfaf8] px-4 py-3">
               <div className="flex items-baseline gap-3">
-                <h2 id="preview-heading" className="font-mono-code text-xs font-medium">{previewUrl.title}</h2>
-                <Link href={previewUrl.url} target="_blank" className="font-mono-code text-xs text-[#9e9d95] underline">
+                <h2 id="preview-heading" className="text-xs font-semibold">{previewUrl.title}</h2>
+                <Link href={previewUrl.url} target="_blank" className="font-mono-code text-xs text-[#f26522] underline">
                   Open live ↗
                 </Link>
               </div>
               <button
                 type="button"
                 onClick={closePreview}
-                className="rounded-md border border-[#262622] px-2.5 py-1 font-mono-code text-xs text-[#d5d4cd] hover:border-[#3a3a34]"
+                className="rounded-md border border-[#e6e3db] bg-white px-2.5 py-1 text-xs font-medium text-[#3d3c39] hover:border-[#cfcbc0]"
               >
                 Close
               </button>
             </div>
-            <iframe src={previewUrl.url} title={previewUrl.title} className="w-full flex-1 border-0 bg-[#0a0a09]" />
+            <iframe src={withBase(previewUrl.url)} title={previewUrl.title} className="w-full flex-1 border-0 bg-[#fbfaf8]" />
           </div>
         )}
       </dialog>
 
-      {/* Accessible toast region */}
+      {/* Accessible toast */}
       <div role="region" aria-label="Notifications" className="pointer-events-none fixed bottom-5 right-5 z-50">
         {toastMsg && (
           <div
             role="status"
             aria-live="polite"
-            className="pointer-events-auto inline-flex items-center gap-3 rounded-lg border border-[#3a3a34] bg-[#f1f0ea] px-4 py-2.5 font-mono-code text-xs font-medium text-[#0a0a09] shadow-2xl"
+            className="pointer-events-auto inline-flex items-center gap-3 rounded-lg bg-[#141413] px-4 py-2.5 font-mono-code text-xs font-medium text-white shadow-xl"
           >
             <span>{toastMsg}</span>
             <button
               type="button"
               onClick={() => setToastMsg(null)}
               aria-label="Dismiss notification"
-              className="rounded px-1 text-sm hover:bg-black/10"
+              className="rounded px-1 text-sm hover:bg-white/15"
             >
               ×
             </button>

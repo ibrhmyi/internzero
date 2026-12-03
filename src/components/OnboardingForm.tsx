@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import { withBase } from '@/lib/base-path';
 import type { ProofItem, UserProfile } from '@/lib/types';
 
 const DOMAIN_OPTIONS = [
@@ -72,7 +73,7 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
     setExtracting(true);
     setStatus(null);
     try {
-      const res = await fetch('/api/proof/extract', {
+      const res = await fetch(withBase('/api/proof/extract'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: resumePaste }),
@@ -85,7 +86,7 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
       if (Array.isArray(data.items) && data.items.length > 0) {
         setProfile((prev) => ({ ...prev, proof_items: [...data.items, ...prev.proof_items] }));
         setResumePaste('');
-        setStatus({ kind: 'ok', msg: `Extracted ${data.items.length} grounded proof items. Review every metric before saving.` });
+        setStatus({ kind: 'ok', msg: `Extracted ${data.items.length} grounded proof items. Verify every number before saving.` });
       }
     } catch {
       setStatus({ kind: 'err', msg: 'Network error extracting proof items.' });
@@ -100,7 +101,7 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
     setStatus(null);
     try {
       const validProof = profile.proof_items.filter((p) => p.title.trim() && p.description.trim());
-      const res = await fetch('/api/profile', {
+      const res = await fetch(withBase('/api/profile'), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -127,7 +128,7 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
         setStatus({ kind: 'err', msg: data.error || 'Could not save profile' });
         return;
       }
-      setStatus({ kind: 'ok', msg: 'Proof Bank saved. Redirecting to your Focus Queue…' });
+      setStatus({ kind: 'ok', msg: 'Proof Bank saved. Opening your queue…' });
       router.push('/app');
       router.refresh();
     } catch {
@@ -138,14 +139,14 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-10">
+    <form onSubmit={handleSubmit} className="space-y-8">
       {status && (
         <div
           role={status.kind === 'err' ? 'alert' : 'status'}
-          className={`rounded-xl border px-4 py-3 font-mono-code text-xs ${
+          className={`rounded-lg border px-4 py-3 text-xs font-medium ${
             status.kind === 'err'
-              ? 'border-[#ff917a]/40 bg-[#ff917a]/10 text-[#ff917a]'
-              : 'border-[#7ee28c]/40 bg-[#7ee28c]/10 text-[#7ee28c]'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : 'border-[#bbf7d0] bg-[#ecfdf5] text-[#15803d]'
           }`}
         >
           {status.msg}
@@ -153,26 +154,28 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
       )}
 
       {/* Identity & Public Handle */}
-      <section className="rounded-2xl border border-[#262622] bg-[#121210] p-6">
-        <h2 className="font-mono-code text-xs uppercase tracking-widest text-[#9e9d95]">01 · Identity &amp; Logistics</h2>
+      <section className="rounded-xl border border-[#e6e3db] bg-white p-6 shadow-2xs">
+        <h2 className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#f26522]">
+          01 · Identity &amp; Logistics
+        </h2>
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           <div>
-            <label htmlFor="full_name" className="block font-mono-code text-xs text-[#d5d4cd]">Full name</label>
+            <label htmlFor="full_name" className="block text-xs font-medium text-[#141413]">Full name</label>
             <input
               id="full_name"
               required
               autoComplete="name"
               value={profile.full_name}
               onChange={(e) => updateField('full_name', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
             <p className="field-error">Please enter your full name.</p>
           </div>
 
           <div>
-            <label htmlFor="email" className="block font-mono-code text-xs text-[#d5d4cd]">Outreach email</label>
-            <span id="email-hint" className="mt-0.5 block font-mono-code text-[11px] text-[#9e9d95]">
-              Used for reply-to links on your /for pages
+            <label htmlFor="email" className="block text-xs font-medium text-[#141413]">Outreach email</label>
+            <span id="email-hint" className="mt-0.5 block font-mono-code text-[11px] text-[#696862]">
+              Used for reply-to CTA on your /for briefs
             </span>
             <input
               id="email"
@@ -182,15 +185,15 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
               aria-describedby="email-hint"
               value={profile.email}
               onChange={(e) => updateField('email', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
             <p className="field-error">Enter a valid email address like you@university.edu.</p>
           </div>
 
           <div>
-            <label htmlFor="handle" className="block font-mono-code text-xs text-[#d5d4cd]">Public pitch handle</label>
-            <span id="handle-hint" className="mt-0.5 block font-mono-code text-[11px] text-[#9e9d95]">
-              Your hosted pages live at /u/{profile.handle || 'handle'}/for/&lt;company&gt;
+            <label htmlFor="handle" className="block text-xs font-medium text-[#141413]">Public brief handle</label>
+            <span id="handle-hint" className="mt-0.5 block font-mono-code text-[11px] text-[#696862]">
+              Hosted at iyildiz.me/warmdoor/u/{profile.handle || 'handle'}/for/&lt;company&gt;
             </span>
             <input
               id="handle"
@@ -199,87 +202,87 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
               aria-describedby="handle-hint"
               value={profile.handle}
               onChange={(e) => updateField('handle', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 font-mono-code text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 font-mono-code text-sm text-[#141413]"
             />
             <p className="field-error">Use 2–32 lowercase letters, numbers, or dashes.</p>
           </div>
 
           <div>
-            <label htmlFor="school" className="block font-mono-code text-xs text-[#d5d4cd]">University &amp; major</label>
+            <label htmlFor="school" className="block text-xs font-medium text-[#141413]">University &amp; major</label>
             <input
               id="school"
               value={profile.school}
               onChange={(e) => updateField('school', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
           </div>
 
           <div>
-            <label htmlFor="location" className="block font-mono-code text-xs text-[#d5d4cd]">Target city / HQ</label>
+            <label htmlFor="location" className="block text-xs font-medium text-[#141413]">Target city / HQ</label>
             <input
               id="location"
               value={profile.location}
               onChange={(e) => updateField('location', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
           </div>
 
           <div>
-            <label htmlFor="availability" className="block font-mono-code text-xs text-[#d5d4cd]">Availability</label>
+            <label htmlFor="availability" className="block text-xs font-medium text-[#141413]">Availability</label>
             <input
               id="availability"
               value={profile.availability}
               onChange={(e) => updateField('availability', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
           </div>
 
           <div>
-            <label htmlFor="work_auth" className="block font-mono-code text-xs text-[#d5d4cd]">Work authorization</label>
+            <label htmlFor="work_auth" className="block text-xs font-medium text-[#141413]">Work authorization</label>
             <input
               id="work_auth"
               value={profile.work_auth}
               onChange={(e) => updateField('work_auth', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
           </div>
 
           <div>
-            <label htmlFor="portfolio_url" className="block font-mono-code text-xs text-[#d5d4cd]">Portfolio / website URL</label>
+            <label htmlFor="portfolio_url" className="block text-xs font-medium text-[#141413]">Portfolio / website URL</label>
             <input
               id="portfolio_url"
               type="url"
               value={profile.portfolio_url}
               onChange={(e) => updateField('portfolio_url', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
           </div>
 
           <div>
-            <label htmlFor="resume_url" className="block font-mono-code text-xs text-[#d5d4cd]">Resume PDF URL</label>
+            <label htmlFor="resume_url" className="block text-xs font-medium text-[#141413]">Resume PDF URL</label>
             <input
               id="resume_url"
               type="url"
               value={profile.resume_url}
               onChange={(e) => updateField('resume_url', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
           </div>
 
           <div>
-            <label htmlFor="github_url" className="block font-mono-code text-xs text-[#d5d4cd]">GitHub URL</label>
+            <label htmlFor="github_url" className="block text-xs font-medium text-[#141413]">GitHub URL</label>
             <input
               id="github_url"
               type="url"
               value={profile.github_url}
               onChange={(e) => updateField('github_url', e.target.value)}
-              className="field-input mt-1.5 w-full rounded-lg border border-[#262622] bg-[#0a0a09] px-3.5 py-2.5 text-sm text-[#f1f0ea]"
+              className="field-input mt-1.5 w-full rounded-lg border border-[#e6e3db] bg-[#fbfaf8] px-3 py-2 text-sm text-[#141413]"
             />
           </div>
         </div>
 
         <div className="mt-6">
-          <p className="font-mono-code text-xs text-[#d5d4cd]">Target startup sectors</p>
+          <p className="text-xs font-medium text-[#141413]">Target startup sectors</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             {DOMAIN_OPTIONS.map((d) => {
               const active = profile.target_domains.includes(d);
@@ -289,10 +292,10 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleDomain(d)}
-                  className={`rounded-full border px-3.5 py-1.5 font-mono-code text-xs transition ${
+                  className={`rounded-full border px-3 py-1.5 font-mono-code text-xs transition ${
                     active
-                      ? 'border-[#f1f0ea] bg-[#f1f0ea] text-[#0a0a09]'
-                      : 'border-[#262622] bg-[#0a0a09] text-[#9e9d95] hover:border-[#3a3a34] hover:text-[#f1f0ea]'
+                      ? 'border-[#141413] bg-[#141413] text-white'
+                      : 'border-[#e6e3db] bg-[#fbfaf8] text-[#52514d] hover:border-[#cfcbc0] hover:text-[#141413]'
                   }`}
                 >
                   {d}
@@ -304,17 +307,19 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
       </section>
 
       {/* AI Resume Extractor */}
-      <section className="rounded-2xl border border-[#262622] bg-[#121210] p-6">
+      <section className="rounded-xl border border-[#e6e3db] bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-mono-code text-xs uppercase tracking-widest text-[#9e9d95]">
-            02 · Verified Proof Bank (Zero-Hallucination Guardrail)
+          <h2 className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#f26522]">
+            02 · Verified Proof Bank
           </h2>
-          <span className="font-mono-code text-[11px] text-[#7ee28c]">AI may only cite facts listed here</span>
+          <span className="rounded-full border border-[#bbf7d0] bg-[#ecfdf5] px-2.5 py-0.5 font-mono-code text-[11px] font-medium text-[#15803d]">
+            AI strictly locked to these facts
+          </span>
         </div>
 
-        <div className="mt-4 rounded-xl border border-[#262622] bg-[#0a0a09] p-4">
-          <label htmlFor="resume-paste" className="block font-mono-code text-xs text-[#d5d4cd]">
-            Paste resume bullets or GitHub bio to auto-extract proof items
+        <div className="mt-4 rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4">
+          <label htmlFor="resume-paste" className="block text-xs font-medium text-[#141413]">
+            Paste resume bullets or GitHub bio to auto-extract quantified proof
           </label>
           <textarea
             id="resume-paste"
@@ -322,16 +327,16 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
             value={resumePaste}
             onChange={(e) => setResumePaste(e.target.value)}
             placeholder="e.g. Co-founded Tourfly B2B SaaS ($6K MRR, 5 paying clients)…"
-            className="mt-2 w-full rounded-lg border border-[#262622] bg-[#121210] p-3 text-sm text-[#f1f0ea] placeholder:text-[#6c6b64]"
+            className="mt-2 w-full rounded-lg border border-[#e6e3db] bg-white p-3 text-sm text-[#141413] placeholder:text-[#9a9890]"
           />
           <div className="mt-3 flex justify-end">
             <button
               type="button"
               disabled={extracting}
               onClick={handleExtract}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#3a3a34] bg-[#191916] px-4 py-2 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-2 text-xs font-medium text-[#141413] hover:border-[#141413]"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#f7c96e]" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 text-[#f26522]" aria-hidden="true" />
               {extracting ? 'Extracting…' : 'Extract proof items'}
             </button>
           </div>
@@ -339,48 +344,48 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
 
         <div className="mt-5 space-y-3">
           {profile.proof_items.map((item, idx) => (
-            <div key={item.id} className="rounded-xl border border-[#262622] bg-[#0a0a09] p-4">
+            <div key={item.id} className="rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-code text-[11px] text-[#9e9d95]">Proof #{idx + 1}</span>
+                <span className="font-mono-code text-[11px] text-[#696862]">Proof #{idx + 1}</span>
                 <button
                   type="button"
                   onClick={() => removeProof(item.id)}
                   aria-label={`Remove proof item ${item.title || idx + 1}`}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono-code text-[11px] text-[#9e9d95] hover:bg-[#191916] hover:text-[#ff917a]"
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 font-mono-code text-[11px] text-[#696862] hover:bg-red-50 hover:text-red-700"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove
                 </button>
               </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
                 <input
                   aria-label="Category"
-                  placeholder="Category (e.g. Founder, ML)"
+                  placeholder="Category (Founder, ML)"
                   value={item.category}
                   onChange={(e) => updateProof(item.id, { category: e.target.value })}
-                  className="rounded-lg border border-[#262622] bg-[#121210] px-3 py-2 font-mono-code text-xs text-[#f1f0ea]"
+                  className="rounded-lg border border-[#e6e3db] bg-white px-3 py-2 font-mono-code text-xs text-[#141413]"
                 />
                 <input
                   aria-label="Project or role title"
                   placeholder="Title (e.g. Tourfly)"
                   value={item.title}
                   onChange={(e) => updateProof(item.id, { title: e.target.value })}
-                  className="rounded-lg border border-[#262622] bg-[#121210] px-3 py-2 text-sm text-[#f1f0ea]"
+                  className="rounded-lg border border-[#e6e3db] bg-white px-3 py-2 text-sm font-medium text-[#141413]"
                 />
                 <input
                   aria-label="Quantified metric"
-                  placeholder="Metric (e.g. $6K MRR, 90% faster)"
+                  placeholder="Metric (e.g. $6K MRR)"
                   value={item.metric}
                   onChange={(e) => updateProof(item.id, { metric: e.target.value })}
-                  className="rounded-lg border border-[#262622] bg-[#121210] px-3 py-2 font-mono-code text-xs text-[#7ee28c]"
+                  className="rounded-lg border border-[#e6e3db] bg-white px-3 py-2 font-mono-code text-xs font-medium text-[#15803d]"
                 />
               </div>
               <textarea
                 aria-label="Description"
                 rows={2}
-                placeholder="1–2 factual sentences explaining what you shipped and the real outcome."
+                placeholder="1–2 factual sentences explaining what you shipped and the outcome."
                 value={item.description}
                 onChange={(e) => updateProof(item.id, { description: e.target.value })}
-                className="mt-2.5 w-full rounded-lg border border-[#262622] bg-[#121210] px-3 py-2 text-sm text-[#d5d4cd]"
+                className="mt-2.5 w-full rounded-lg border border-[#e6e3db] bg-white px-3 py-2 text-sm text-[#3d3c39]"
               />
             </div>
           ))}
@@ -389,20 +394,20 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
         <button
           type="button"
           onClick={addProof}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#3a3a34] px-4 py-2 font-mono-code text-xs text-[#d5d4cd] hover:border-[#9e9d95] hover:text-[#f1f0ea]"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#cfcbc0] px-4 py-2 text-xs font-medium text-[#3d3c39] hover:border-[#141413] hover:text-[#141413]"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add proof item
         </button>
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="font-mono-code text-xs text-[#9e9d95]">
-          Changes apply immediately to your hosted /for pages and all future generated batches.
+        <p className="font-mono-code text-xs text-[#696862]">
+          Applies immediately to your hosted /for briefs and future startup matches.
         </p>
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex min-h-11 items-center rounded-xl bg-[#f1f0ea] px-6 py-2.5 font-mono-code text-xs font-medium text-[#0a0a09] hover:bg-white"
+          className="inline-flex min-h-11 items-center rounded-lg bg-[#f26522] px-6 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-[#d95314]"
         >
           {saving ? 'Saving…' : 'Save Proof Bank & Open Queue →'}
         </button>

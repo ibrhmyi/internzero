@@ -21,154 +21,157 @@ export default async function PublicPitchPage({
   const showViralBadge = !PLANS[profile.plan].whiteLabelPages;
 
   return (
-    <div className="min-h-dvh bg-[#0a0a09] text-[#f1f0ea]">
-      <main className="mx-auto max-w-[740px] px-6 py-12 sm:py-20">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262622] pb-6">
-          {profile.portfolio_url ? (
-            <a
-              href={profile.portfolio_url}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono-code text-xs uppercase tracking-[0.14em] text-[#9e9d95] hover:text-[#f1f0ea]"
-            >
-              {profile.full_name}
-            </a>
-          ) : (
-            <span className="font-mono-code text-xs uppercase tracking-[0.14em] text-[#9e9d95]">
-              {profile.full_name}
-            </span>
-          )}
-          <span className="rounded-full border border-[#3a3a34] bg-[#141412] px-3 py-1 font-mono-code text-[11px] uppercase tracking-[0.1em] text-[#f7c96e]">
-            Prepared for {item.company}
-          </span>
-        </header>
-
-        <section className="mt-10">
-          <h1 className="font-serif-display text-4xl leading-[1.04] tracking-tight text-[#f1f0ea] sm:text-6xl">
-            Hi {founderFirst}. I want to build at {item.company} this summer.
-          </h1>
-          <p className="mt-5 max-w-[60ch] text-base leading-relaxed text-[#9e9d95]">{item.one_liner}</p>
-        </section>
-
-        <dl className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Quick logistics">
-          <div className="rounded-xl border border-[#262622] bg-[#121210] p-3.5">
-            <dt className="font-mono-code text-[10px] uppercase tracking-widest text-[#9e9d95]">Location</dt>
-            <dd className="mt-1 font-mono-code text-xs text-[#f1f0ea]">{profile.location}</dd>
-          </div>
-          <div className="rounded-xl border border-[#262622] bg-[#121210] p-3.5">
-            <dt className="font-mono-code text-[10px] uppercase tracking-widest text-[#9e9d95]">Availability</dt>
-            <dd className="mt-1 font-mono-code text-xs text-[#f1f0ea]">{profile.availability}</dd>
-          </div>
-          <div className="rounded-xl border border-[#262622] bg-[#121210] p-3.5">
-            <dt className="font-mono-code text-[10px] uppercase tracking-widest text-[#9e9d95]">Work auth</dt>
-            <dd className="mt-1 font-mono-code text-xs text-[#f1f0ea]">{profile.work_auth}</dd>
-          </div>
-          <div className="rounded-xl border border-[#262622] bg-[#121210] p-3.5">
-            <dt className="font-mono-code text-[10px] uppercase tracking-widest text-[#9e9d95]">Education</dt>
-            <dd className="mt-1 font-mono-code text-xs text-[#f1f0ea]">{profile.school || 'CS Student'}</dd>
-          </div>
-        </dl>
-
-        <section className="mt-12">
-          <h2 className="flex items-center gap-2.5 font-mono-code text-xs uppercase tracking-[0.12em] text-[#9e9d95]">
-            <span className="text-[#6c6b64]" aria-hidden="true">01</span> Why {item.company}
-          </h2>
-          <p className="mt-3.5 text-[15px] leading-relaxed text-[#d5d4cd]">{item.page_data.why}</p>
-        </section>
-
-        <section className="mt-12">
-          <h2 className="flex items-center gap-2.5 font-mono-code text-xs uppercase tracking-[0.12em] text-[#9e9d95]">
-            <span className="text-[#6c6b64]" aria-hidden="true">02</span> What I&apos;d bring
-          </h2>
-          <ul className="mt-3.5 space-y-2.5" role="list">
-            {(item.page_data.bring || []).map((bullet, idx) => (
-              <li
-                key={idx}
-                className="relative rounded-xl border border-[#262622] bg-[#121210] py-3.5 pl-9 pr-4 text-sm leading-relaxed text-[#d5d4cd]"
-              >
-                <span className="absolute left-3.5 top-3.5 font-mono-code text-[#6c6b64]" aria-hidden="true">→</span>
-                {bullet}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="mt-12 rounded-2xl border border-[#3a3a34] bg-[#161614] p-6 sm:p-7">
-          <h2 className="flex items-center gap-2.5 font-mono-code text-xs uppercase tracking-[0.12em] text-[#f1f0ea]">
-            <span className="text-[#7ee28c]" aria-hidden="true">03</span> First idea: {item.page_data.first_project_title}
-          </h2>
-          <div className="mt-3.5 space-y-3 text-sm leading-relaxed text-[#d5d4cd]">
-            {(item.page_data.first_project || []).map((para, idx) => (
-              <p key={idx}>{para}</p>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-12 rounded-2xl border border-[#262622] bg-[#121210] p-6 sm:p-7">
-          <h2 className="font-serif-display text-3xl text-[#f1f0ea]">5 minutes this week or next?</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#b8b7af]">
-            Happy to jump on a quick 5-minute call or stop by your {item.hq} office.
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <a
-              href={mailto}
-              className="inline-flex min-h-10 items-center rounded-lg bg-[#f1f0ea] px-4 py-2 font-mono-code text-xs font-medium text-[#0a0a09] hover:bg-white"
-            >
-              Email {senderFirst} ↗
-            </a>
-            {profile.resume_url && (
-              <a
-                href={profile.resume_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-10 items-center rounded-lg border border-[#3a3a34] px-3.5 py-2 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
-              >
-                Resume
-              </a>
-            )}
-            {profile.portfolio_url && (
+    <div className="min-h-dvh bg-[#fbfaf8] text-[#141413]">
+      <main className="mx-auto max-w-[720px] px-5 py-12 sm:py-16">
+        <div className="rounded-2xl border border-[#e6e3db] bg-white p-6 shadow-2xs sm:p-10">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efede7] pb-5">
+            {profile.portfolio_url ? (
               <a
                 href={profile.portfolio_url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-10 items-center rounded-lg border border-[#3a3a34] px-3.5 py-2 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
+                className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#52514d] hover:text-[#141413]"
               >
-                Portfolio
+                {profile.full_name}
               </a>
+            ) : (
+              <span className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#52514d]">
+                {profile.full_name}
+              </span>
             )}
-            {profile.linkedin_url && (
-              <a
-                href={profile.linkedin_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-10 items-center rounded-lg border border-[#3a3a34] px-3.5 py-2 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
-              >
-                LinkedIn
-              </a>
-            )}
-            {profile.github_url && (
-              <a
-                href={profile.github_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-10 items-center rounded-lg border border-[#3a3a34] px-3.5 py-2 font-mono-code text-xs text-[#f1f0ea] hover:border-[#9e9d95]"
-              >
-                GitHub
-              </a>
-            )}
-          </div>
-        </section>
+            <span className="rounded-full border border-[#fed7aa] bg-[#fff7ed] px-3 py-1 font-mono-code text-[11px] font-medium text-[#c2410c]">
+              Brief for {item.company}
+            </span>
+          </header>
 
-        {/* Built-in viral distribution loop on Free & Starter plans */}
+          <section className="mt-8">
+            <h1 className="text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#141413] sm:text-5xl">
+              Hi {founderFirst} — I want to build at {item.company} this summer.
+            </h1>
+            <p className="mt-4 max-w-[60ch] text-base leading-relaxed text-[#52514d]">{item.one_liner}</p>
+          </section>
+
+          <dl className="mt-7 grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label="Quick logistics">
+            <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-3">
+              <dt className="font-mono-code text-[10px] uppercase tracking-wider text-[#696862]">Location</dt>
+              <dd className="mt-1 font-mono-code text-xs font-medium text-[#141413]">{profile.location}</dd>
+            </div>
+            <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-3">
+              <dt className="font-mono-code text-[10px] uppercase tracking-wider text-[#696862]">Availability</dt>
+              <dd className="mt-1 font-mono-code text-xs font-medium text-[#141413]">{profile.availability}</dd>
+            </div>
+            <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-3">
+              <dt className="font-mono-code text-[10px] uppercase tracking-wider text-[#696862]">Work auth</dt>
+              <dd className="mt-1 font-mono-code text-xs font-medium text-[#141413]">{profile.work_auth}</dd>
+            </div>
+            <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-3">
+              <dt className="font-mono-code text-[10px] uppercase tracking-wider text-[#696862]">Education</dt>
+              <dd className="mt-1 font-mono-code text-xs font-medium text-[#141413]">{profile.school || 'CS Student'}</dd>
+            </div>
+          </dl>
+
+          <section className="mt-10">
+            <h2 className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#f26522]">
+              01 · Why {item.company}
+            </h2>
+            <p className="mt-2.5 text-[15px] leading-relaxed text-[#262624]">{item.page_data.why}</p>
+          </section>
+
+          <section className="mt-9">
+            <h2 className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#f26522]">
+              02 · Verified proof
+            </h2>
+            <ul className="mt-3 space-y-2" role="list">
+              {(item.page_data.bring || []).map((bullet, idx) => (
+                <li
+                  key={idx}
+                  className="relative rounded-lg border border-[#efede7] bg-[#fbfaf8] py-3 pl-8 pr-4 text-sm leading-relaxed text-[#262624]"
+                >
+                  <span className="absolute left-3 top-3 font-mono-code text-[#f26522]" aria-hidden="true">→</span>
+                  {bullet}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="mt-9 rounded-xl border border-[#fed7aa] bg-[#fffaf6] p-5 sm:p-6">
+            <h2 className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#c2410c]">
+              03 · First 2-week project idea: {item.page_data.first_project_title}
+            </h2>
+            <div className="mt-2.5 space-y-2.5 text-sm leading-relaxed text-[#262624]">
+              {(item.page_data.first_project || []).map((para, idx) => (
+                <p key={idx}>{para}</p>
+              ))}
+            </div>
+          </section>
+
+          <section className="mt-9 border-t border-[#efede7] pt-7">
+            <h2 className="text-xl font-semibold tracking-tight text-[#141413]">5 minutes this week or next?</h2>
+            <p className="mt-1.5 text-sm text-[#52514d]">
+              Happy to jump on a quick 5-minute call or stop by your {item.hq} office.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <a
+                href={mailto}
+                className="inline-flex min-h-10 items-center rounded-lg bg-[#f26522] px-4 py-2 text-xs font-medium text-white hover:bg-[#d95314]"
+              >
+                Email {senderFirst} ↗
+              </a>
+              {profile.resume_url && (
+                <a
+                  href={profile.resume_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-10 items-center rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-2 text-xs font-medium text-[#141413] hover:border-[#141413]"
+                >
+                  Resume
+                </a>
+              )}
+              {profile.portfolio_url && (
+                <a
+                  href={profile.portfolio_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-10 items-center rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-2 text-xs font-medium text-[#141413] hover:border-[#141413]"
+                >
+                  Portfolio
+                </a>
+              )}
+              {profile.linkedin_url && (
+                <a
+                  href={profile.linkedin_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-10 items-center rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-2 text-xs font-medium text-[#141413] hover:border-[#141413]"
+                >
+                  LinkedIn
+                </a>
+              )}
+              {profile.github_url && (
+                <a
+                  href={profile.github_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-10 items-center rounded-lg border border-[#cfcbc0] bg-white px-3.5 py-2 text-xs font-medium text-[#141413] hover:border-[#141413]"
+                >
+                  GitHub
+                </a>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Viral acquisition badge on Free & Starter */}
         {showViralBadge && (
-          <footer className="mt-14 border-t border-[#262622] pt-6 text-center">
+          <footer className="mt-6 text-center">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 rounded-full border border-[#262622] bg-[#121210] px-4 py-1.5 font-mono-code text-[11px] text-[#9e9d95] transition hover:border-[#3a3a34] hover:text-[#f1f0ea]"
+              className="inline-flex items-center gap-2 rounded-full border border-[#e6e3db] bg-white px-3.5 py-1.5 font-mono-code text-[11px] text-[#696862] transition hover:border-[#f26522] hover:text-[#141413]"
             >
-              <span>Built with</span>
-              <span className="text-[#f1f0ea]">jobhunter</span>
-              <span>· create your own founder pitch pages →</span>
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] bg-[#f26522] text-[9px] font-semibold text-white">
+                W
+              </span>
+              <span>Made with <strong className="text-[#141413]">Warmdoor</strong> · create your own founder briefs →</span>
             </Link>
           </footer>
         )}

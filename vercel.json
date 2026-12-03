@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/cron/daily-batch",
+      "path": "/warmdoor/api/cron/daily-batch",
       "schedule": "0 21 * * *"
     }
   ]

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
+import { getPublicSiteBase } from '@/lib/base-path';
 import { createSupabaseAdmin, createSupabaseServer, isSupabaseConfigured } from '@/lib/supabase/server';
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
   const code = searchParams.get('code');
   const next = searchParams.get('next') || '/app';
 
@@ -28,5 +29,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}${next.startsWith('/') ? next : '/app'}`);
+  const base = getPublicSiteBase();
+  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+  return NextResponse.redirect(`${base}${safeNext}`);
 }

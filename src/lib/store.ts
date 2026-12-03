@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { getPublicSiteBase } from './base-path';
 import { generateOutreachForStartup } from './generator';
 import { DEFAULT_DEMO_PROFILE, SHARED_STARTUPS } from './seed-startups';
 import { createSupabaseAdmin, createSupabaseServer, isSupabaseConfigured } from './supabase/server';
@@ -13,7 +14,7 @@ import {
   type UserProfile,
 } from './types';
 
-const DEMO_FILE = path.join(os.tmpdir(), 'jobhunter-saas-demo-v1.json');
+const DEMO_FILE = path.join(os.tmpdir(), 'warmdoor-demo-v1.json');
 
 interface DemoState {
   profile: UserProfile;
@@ -21,7 +22,7 @@ interface DemoState {
 }
 
 export function getAppUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+  return getPublicSiteBase();
 }
 
 function todayIso(): string {

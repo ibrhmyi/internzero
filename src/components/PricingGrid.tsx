@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Sparkles } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { withBase } from '@/lib/base-path';
 import { PLANS, type PlanId } from '@/lib/types';
 
 const ORDER: PlanId[] = ['free', 'starter', 'pro', 'sprint'];
@@ -20,7 +21,7 @@ export function PricingGrid({ currentPlan }: { currentPlan?: PlanId }) {
     setLoading(plan);
     setError(null);
     try {
-      const res = await fetch('/api/stripe/checkout', {
+      const res = await fetch(withBase('/api/stripe/checkout'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ plan }),
@@ -43,7 +44,7 @@ export function PricingGrid({ currentPlan }: { currentPlan?: PlanId }) {
   return (
     <div className="space-y-4">
       {error && (
-        <div role="alert" className="rounded-lg border border-[#ff917a]/40 bg-[#ff917a]/10 px-4 py-3 font-mono-code text-xs text-[#ff917a]">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 font-mono-code text-xs text-red-700">
           {error}
         </div>
       )}
@@ -51,45 +52,45 @@ export function PricingGrid({ currentPlan }: { currentPlan?: PlanId }) {
         {ORDER.map((id) => {
           const plan = PLANS[id];
           const isCurrent = currentPlan === id;
-          const highlight = id === 'pro' || id === 'sprint';
+          const isFeatured = id === 'pro';
+          const isSprint = id === 'sprint';
           return (
             <div
               key={id}
-              className={`flex flex-col justify-between rounded-2xl border p-6 transition ${
-                id === 'pro'
-                  ? 'border-[#f1f0ea]/60 bg-[#171714]'
-                  : id === 'sprint'
-                    ? 'border-[#7ee28c]/45 bg-[#131713]'
-                    : 'border-[#262622] bg-[#121210]'
+              className={`flex flex-col justify-between rounded-xl border p-5 transition ${
+                isFeatured
+                  ? 'border-[#141413] bg-white shadow-sm'
+                  : isSprint
+                    ? 'border-[#f26522]/50 bg-[#fffaf6]'
+                    : 'border-[#e6e3db] bg-white'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-mono-code text-xs uppercase tracking-widest text-[#9e9d95]">{plan.name}</h3>
+                  <h3 className="text-sm font-semibold text-[#141413]">{plan.name}</h3>
                   {plan.badge && (
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-code text-[11px] ${
-                        id === 'sprint'
-                          ? 'border border-[#7ee28c]/40 bg-[#7ee28c]/10 text-[#7ee28c]'
-                          : 'bg-[#f1f0ea] text-[#0a0a09]'
+                      className={`rounded-full px-2 py-0.5 font-mono-code text-[10px] font-medium ${
+                        isSprint
+                          ? 'bg-[#f26522] text-white'
+                          : 'bg-[#141413] text-white'
                       }`}
                     >
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
                       {plan.badge}
                     </span>
                   )}
                 </div>
 
-                <div className="mt-4 flex items-baseline gap-1.5">
-                  <span className="font-serif-display text-5xl tracking-tight text-[#f1f0ea]">{plan.priceLabel}</span>
-                  <span className="font-mono-code text-xs text-[#9e9d95]">{plan.cadence}</span>
+                <div className="mt-4 flex items-baseline gap-1">
+                  <span className="text-4xl font-semibold tracking-[-0.04em] text-[#141413]">{plan.priceLabel}</span>
+                  <span className="font-mono-code text-xs text-[#696862]">{plan.cadence}</span>
                 </div>
-                <p className="mt-3 text-sm leading-relaxed text-[#c9c8c0]">{plan.description}</p>
+                <p className="mt-2.5 text-[13px] leading-relaxed text-[#52514d]">{plan.description}</p>
 
-                <ul className="mt-6 space-y-2.5 text-sm text-[#d5d4cd]" role="list">
+                <ul className="mt-5 space-y-2 border-t border-[#efede7] pt-4 text-[13px] text-[#3d3c39]" role="list">
                   {plan.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#7ee28c]" aria-hidden="true" />
+                    <li key={feat} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f26522]" aria-hidden="true" />
                       <span>{feat}</span>
                     </li>
                   ))}
@@ -100,12 +101,14 @@ export function PricingGrid({ currentPlan }: { currentPlan?: PlanId }) {
                 type="button"
                 disabled={loading !== null || isCurrent}
                 onClick={() => handleSelect(id)}
-                className={`mt-8 inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2.5 font-mono-code text-xs font-medium transition ${
+                className={`mt-6 inline-flex min-h-10 w-full items-center justify-center rounded-lg px-4 py-2 text-xs font-medium transition ${
                   isCurrent
-                    ? 'cursor-default border border-[#3a3a34] bg-[#1c1c19] text-[#9e9d95]'
-                    : highlight
-                      ? 'bg-[#f1f0ea] text-[#0a0a09] hover:bg-white'
-                      : 'border border-[#3a3a34] bg-[#191916] text-[#f1f0ea] hover:border-[#9e9d95]'
+                    ? 'cursor-default border border-[#e6e3db] bg-[#f4f2ec] text-[#696862]'
+                    : isSprint
+                      ? 'bg-[#f26522] text-white hover:bg-[#d95314]'
+                      : isFeatured
+                        ? 'bg-[#141413] text-white hover:bg-[#2b2a28]'
+                        : 'border border-[#cfcbc0] bg-white text-[#141413] hover:border-[#141413]'
                 }`}
               >
                 {isCurrent
@@ -113,10 +116,10 @@ export function PricingGrid({ currentPlan }: { currentPlan?: PlanId }) {
                   : loading === id
                     ? 'Redirecting…'
                     : id === 'free'
-                      ? 'Start free (3 startups) →'
+                      ? 'Start free (3 startups)'
                       : id === 'sprint'
-                        ? 'Get 90-day Sprint ($99) →'
-                        : `Start ${plan.name} →`}
+                        ? 'Buy 90-Day Sprint ($99)'
+                        : `Start ${plan.name}`}
               </button>
             </div>
           );
