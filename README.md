@@ -1,24 +1,17 @@
-# Jobhunter SaaS
+# Warmdoor
 
-Multi-tenant founder-direct outreach SaaS for CS students & SWE job-seekers.
+Turn cold startup job outreach into warm founder intros.
 
-## What's included in the MVP
-- **Landing page (`/`)** + **Pricing (`/pricing`)**: Free Trial (3 startups), Starter ($39/mo, 5/day), Pro ($79/mo, 10/day + Gmail Draft sync + white-label `/for` pages), and **90-Day Offer Sprint ($99 one-time)** designed to capture LTV upfront before users get hired.
-- **Verified Proof Bank (`/onboarding`)**: Paste resume bullets → Gemini extracts quantified proof items (with strict zero-hallucination guardrails) + editable profile, CPT/OPT logistics, and public handle.
-- **1-Minute Focus Queue & Pipeline Dashboard (`/app`)**: Queue view + Pipeline view, founder switcher, Email/LinkedIn/Follow-up tabs, 1-click copy, `mailto:`, live `/for` page preview `<dialog>`, `Mark sent & next →`, keyboard shortcuts (`J`/`K`/`C`/`L`/`S`), and on-demand batch generation.
-- **Dynamic Hosted Pitch Pages (`/u/[handle]/for/[slug]`)**: Bespoke editorial pitch page per user × startup, with a built-in viral *"Built with Jobhunter"* footer loop on Free/Starter (automatically removed on Pro & Offer Sprint).
-- **Shared Funded-Startup Index (`src/lib/seed-startups.ts` + `supabase/schema.sql`)**: Research startups once centrally, match & personalize per user for ~90%+ gross margins.
-- **Stripe Billing + Vercel Cron (`/api/stripe/*`, `/api/cron/daily-batch`)**: Ready for production subscriptions, 90-day Sprint checkout, billing portal, and daily automated batches.
+**Live demo:** https://iyildiz.me/warmdoor
 
-## Instant local run (Demo Mode — zero keys required)
-```bash
-pnpm install
-pnpm dev
-```
-Open `http://localhost:3000`. Without Supabase/Stripe keys set, the app runs in **Local Demo Mode** (persisted in `/tmp/jobhunter-saas-demo-v1.json`) so you can test onboarding, generating batches, `/u/ibrahim/for/vuon`, and upgrading plans right away.
+## Core workflow
+- **Instant PDF Resume Onboarding (`/`)**: Drop a PDF resume or paste 3 bullets to extract a verified Proof Bank and generate 3 tailored founder pitches + `/for/<company>` briefs in ~10 seconds.
+- **60-Second Focus Queue (`/app`)**: Inline-editable Subject, Email, and LinkedIn note, founder switcher, live `/for` brief preview modal, 1-click Copy / Gmail Draft / `mailto:`, Day 4 & Day 10 follow-up queue, and keyboard shortcuts (`J`/`K`/`C`/`L`/`S`).
+- **4-Angle Non-Templated Pitch Engine (`src/lib/generator.ts`)**: Rotates distinct founder outreach angles locked strictly to the user's Proof Bank (zero hallucinated metrics).
+- **Shared Funded-Startup Index + Per-Startup Spam Caps (`src/lib/store.ts`)**: Research startups once centrally, cap matches per startup so founders never get spammed.
+- **Student-Friendly Pricing (`/pricing`)**: Free ($0, 3 startups) · Starter ($19/mo, 5/day) · Pro ($49/mo, 10/day + Gmail Draft sync + white-label briefs) · **90-Day Sprint ($69 one-time)**.
 
-## 5-minute production launch (Vercel + Supabase + Stripe)
-1. **Supabase**: Create a project, run `supabase/schema.sql` in the SQL Editor, enable Google OAuth under Authentication → Providers, and add `https://<your-domain>/api/auth/callback` to Redirect URLs.
-2. **Stripe**: Create 3 prices (`Starter $39/mo`, `Pro $79/mo`, `Offer Sprint $99 one-time`), point a webhook to `https://<your-domain>/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted`.
-3. **Gemini API**: Grab a key from Google AI Studio (`GEMINI_API_KEY`).
-4. **Deploy to Vercel**: Copy `.env.example` values into Vercel Project Environment Variables and deploy. `vercel.json` runs `/api/cron/daily-batch` every day automatically.
+## 5-minute production setup (Supabase + Stripe + Gemini)
+1. **Supabase**: Run `supabase/schema.sql`, enable Google OAuth with callback `https://<your-domain>/warmdoor/api/auth/callback` (or `/api/auth/callback` on a standalone domain).
+2. **Stripe**: Create 3 prices (`$19/mo`, `$49/mo`, `$69 one-time`) and point webhook to `/warmdoor/api/stripe/webhook`.
+3. **Vercel**: Add keys from `.env.example` and deploy with `CI=1 vercel --prod --yes`.

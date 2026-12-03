@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { withBase } from '@/lib/base-path';
+import { patchLocalDemoPlan } from '@/lib/demo-client';
 import { PLANS, type PlanId } from '@/lib/types';
 
 const ORDER: PlanId[] = ['free', 'starter', 'pro', 'sprint'];
@@ -30,6 +31,9 @@ export function PricingGrid({ currentPlan }: { currentPlan?: PlanId }) {
       if (!res.ok) {
         setError(data.error || 'Could not start checkout');
         return;
+      }
+      if (data.demoUpgraded) {
+        patchLocalDemoPlan(plan);
       }
       if (data.url) {
         window.location.href = data.url;
@@ -118,7 +122,7 @@ export function PricingGrid({ currentPlan }: { currentPlan?: PlanId }) {
                     : id === 'free'
                       ? 'Start free (3 startups)'
                       : id === 'sprint'
-                        ? 'Buy 90-Day Sprint ($99)'
+                        ? 'Buy 90-Day Sprint ($69)'
                         : `Start ${plan.name}`}
               </button>
             </div>

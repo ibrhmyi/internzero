@@ -294,33 +294,99 @@ export async function applyOutreachAction(slug: string, kind: OutreachActionKind
   return { applied, item: hydrateItem(item) };
 }
 
-export async function generateNextBatch(requestedCount?: number) {
+export async function updateOutreachContent(
+  slug: string,
+  patch: { email_subject: string; email_body: string; linkedin_note: string }
+): Promise<OutreachItem | null> {
+  if (!isSupabaseConfigured()) {
+    const demo = await readDemoState();
+    const match = demo.items.find((i) => i.slug === slug);
+    if (!match) return null;
+    match.email_subject = patch.email_subject;
+    match.email_body = patch.email_body;
+    match.linkedin_note = patch.linkedin_note;
+    writeDemoState(demo);
+    return hydrateItem(match);
+  }
+
+  const supabase = await createSupabaseServer();
+  const { data: auth } = await supabase!.auth.getUser();
+  if (!auth?.user) throw new Error('Unauthorized');
+
+  const { data: row } = await supabase!
+    .from('outreach_items')
+    .update({
+      email_subject: patch.email_subject,
+      email_body: patch.email_body,
+      linkedin_note: patch.linkedin_note,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('user_id', auth.user.id)
+    .eq('slug', slug)
+    .select('*')
+    .maybeSingle();
+
+  if (!row) return null;
+  return hydrateItem({ ...row, followups_sent: row.followups_sent || [] });
+}
+
+const MAX_USERS_PER_STARTUP_30D = 3;
+
+export async function generateNextBatch(
+  requestedCount?: number,
+  options?: { profileOverride?: UserProfile; existingSlugs?: string[] }
+) {
   const ws = await getActiveWorkspace();
   if (!ws.authenticated) throw new Error('Unauthorized');
 
-  const plan = PLANS[ws.profile.plan];
-  const existingSlugs = new Set(ws.items.map((i) => i.slug));
+  const effectiveProfile = !isSupabaseConfigured() && options?.profileOverride ? options.profileOverride : ws.profile;
+  const plan = PLANS[effectiveProfile.plan];
+  const existingSlugs = new Set(
+    !isSupabaseConfigured() && options?.existingSlugs ? options.existingSlugs : ws.items.map((i) => i.slug)
+  );
 
   let limit = Math.min(requestedCount || plan.dailyBatchLimit, plan.dailyBatchLimit);
   if (plan.maxTotalPitches !== null) {
-    const remaining = Math.max(0, plan.maxTotalPitches - ws.items.length);
+    const remaining = Math.max(0, plan.maxTotalPitches - existingSlugs.size);
     if (remaining === 0) {
       return {
         added: [] as OutreachItem[],
         limitReached: true,
-        reason: `Free plan includes ${plan.maxTotalPitches} funded startup matches. Upgrade to Starter ($39/mo), Pro ($79/mo), or the 90-day Offer Sprint ($99) to unlock daily batches.`,
+        reason: `Free plan includes ${plan.maxTotalPitches} funded startup matches. Upgrade to Starter ($19/mo), Pro ($49/mo), or the 90-Day Sprint ($69) to unlock daily batches.`,
       };
     }
     limit = Math.min(limit, remaining);
   }
 
-  // Score unseen startups against user's target domains
-  const domainsLower = ws.profile.target_domains.map((d) => d.toLowerCase());
-  const candidates = SHARED_STARTUPS.filter((s) => !existingSlugs.has(s.slug)).sort((a, b) => {
-    const score = (s: typeof a) =>
-      s.domains.reduce((acc, d) => acc + (domainsLower.includes(d.toLowerCase()) ? 1 : 0), 0);
-    return score(b) - score(a);
-  });
+  // Per-startup recipient throttle in live multi-tenant mode (prevents tragedy-of-the-commons founder spam)
+  const throttledSlugs = new Set<string>();
+  if (isSupabaseConfigured()) {
+    const admin = createSupabaseAdmin();
+    if (admin) {
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: recent } = await admin
+        .from('outreach_items')
+        .select('slug')
+        .gte('created_at', thirtyDaysAgo);
+      const counts = new Map<string, number>();
+      for (const r of recent || []) {
+        counts.set(r.slug, (counts.get(r.slug) || 0) + 1);
+      }
+      for (const [slug, n] of counts.entries()) {
+        if (n >= MAX_USERS_PER_STARTUP_30D) throttledSlugs.add(slug);
+      }
+    }
+  }
+
+  // Score unseen, non-throttled startups against user's target domains
+  const domainsLower = effectiveProfile.target_domains.map((d) => d.toLowerCase());
+  const candidates = SHARED_STARTUPS.filter((s) => !existingSlugs.has(s.slug) && !throttledSlugs.has(s.slug)).sort(
+    (a, b) => {
+      const score = (s: typeof a) =>
+        s.domains.reduce((acc, d) => acc + (domainsLower.includes(d.toLowerCase()) ? 1 : 0), 0);
+      return score(b) - score(a);
+    }
+  );
 
   const picked = candidates.slice(0, limit);
   if (picked.length === 0) {
@@ -331,7 +397,7 @@ export async function generateNextBatch(requestedCount?: number) {
   const created: OutreachItem[] = [];
 
   for (const startup of picked) {
-    const generated = await generateOutreachForStartup(ws.profile, startup, appUrl);
+    const generated = await generateOutreachForStartup(effectiveProfile, startup, appUrl);
     if (!isSupabaseConfigured()) {
       const demo = await readDemoState();
       const item: OutreachItem = { ...generated, id: `demo-${startup.slug}-${Date.now()}` };
@@ -343,7 +409,7 @@ export async function generateNextBatch(requestedCount?: number) {
       const { data: inserted } = await supabase!
         .from('outreach_items')
         .insert({
-          user_id: ws.profile.id,
+          user_id: effectiveProfile.id,
           slug: generated.slug,
           company: generated.company,
           one_liner: generated.one_liner,

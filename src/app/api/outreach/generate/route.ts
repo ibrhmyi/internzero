@@ -5,7 +5,9 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
     const count = typeof body?.count === 'number' ? body.count : undefined;
-    const result = await generateNextBatch(count);
+    const profileOverride = body?.profileOverride;
+    const existingSlugs = Array.isArray(body?.existingSlugs) ? body.existingSlugs : undefined;
+    const result = await generateNextBatch(count, { profileOverride, existingSlugs });
     const ws = await getActiveWorkspace();
     return NextResponse.json({ ...result, items: ws.items, profile: ws.profile });
   } catch (err) {

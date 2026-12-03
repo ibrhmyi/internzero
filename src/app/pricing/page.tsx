@@ -60,7 +60,7 @@ export default async function PricingPage() {
           <div>
             <h2 className="text-sm font-semibold text-[#141413]">Why a 90-Day Sprint pass?</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#52514d]">
-              Most students sign an offer within 4–8 weeks. Pay $99 once for full Pro access (10/day + white-label
+              Most students sign an offer within 4–8 weeks. Pay $69 once for full Pro access (10/day + white-label
               briefs + Gmail drafts) with zero recurring bill.
             </p>
           </div>

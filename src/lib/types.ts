@@ -129,7 +129,7 @@ export const PLANS: Record<PlanId, PlanSpec> = {
   starter: {
     id: 'starter',
     name: 'Starter',
-    priceLabel: '$39',
+    priceLabel: '$19',
     cadence: '/mo',
     description: 'Steady daily founder outreach while you interview.',
     maxTotalPitches: null,
@@ -146,7 +146,7 @@ export const PLANS: Record<PlanId, PlanSpec> = {
   pro: {
     id: 'pro',
     name: 'Pro',
-    priceLabel: '$79',
+    priceLabel: '$49',
     cadence: '/mo',
     badge: 'Most Popular',
     description: '10/day speedrun with Gmail Draft sync & clean briefs.',
@@ -158,13 +158,13 @@ export const PLANS: Record<PlanId, PlanSpec> = {
       '10 funded startups every day (300/mo)',
       '1-click Gmail Draft sync (never auto-sends)',
       'Remove Warmdoor badge on /for briefs',
-      'Verified founder emails + pipeline export',
+      'Per-startup spam caps + pipeline export',
     ],
   },
   sprint: {
     id: 'sprint',
     name: '90-Day Sprint',
-    priceLabel: '$99',
+    priceLabel: '$69',
     cadence: 'one-time',
     badge: 'Best Value',
     description: 'Full Pro access for an entire recruiting season.',

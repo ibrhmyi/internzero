@@ -11,12 +11,12 @@ import {
   Mail,
   Plus,
   Search,
-  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { WarmdoorLogo } from '@/components/BrandMark';
 import { withBase } from '@/lib/base-path';
-import { PLANS, type OutreachItem, type UserProfile } from '@/lib/types';
+import { loadLocalDemo, saveLocalDemo } from '@/lib/demo-client';
+import { computeFollowupDue, PLANS, type OutreachItem, type UserProfile } from '@/lib/types';
 
 type FilterKey = 'todo' | 'ready' | 'due' | 'sent' | 'replied' | 'closed' | 'all';
 type MsgTab = 'email' | 'linkedin' | 'followups';
@@ -78,6 +78,29 @@ function statusPillClasses(item: OutreachItem) {
   }
 }
 
+function applyLocalStatus(item: OutreachItem, kind: 'SEND' | 'FOLLOWUP' | 'REPLIED' | 'CLOSE' | 'UNDO'): OutreachItem {
+  const today = new Date().toISOString().slice(0, 10);
+  const copy: OutreachItem = { ...item, followups_sent: [...(item.followups_sent || [])] };
+  if (kind === 'SEND' && copy.status === 'ready') {
+    copy.status = 'sent';
+    copy.sent_on = today;
+  } else if (kind === 'FOLLOWUP' && copy.followup_due) {
+    copy.followups_sent.push(today);
+  } else if (kind === 'REPLIED' && ['ready', 'sent'].includes(copy.status)) {
+    copy.status = 'replied';
+    copy.replied_on = today;
+  } else if (kind === 'CLOSE') {
+    copy.status = 'closed';
+  } else if (kind === 'UNDO' && ['sent', 'replied', 'closed'].includes(copy.status)) {
+    copy.status = 'ready';
+    copy.sent_on = null;
+    copy.replied_on = null;
+    copy.followups_sent = [];
+  }
+  copy.followup_due = computeFollowupDue(copy, today);
+  return copy;
+}
+
 export function WorkspaceApp({
   initialMode,
   initialProfile,
@@ -100,6 +123,7 @@ export function WorkspaceApp({
   const [busy, setBusy] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [upgradeBanner, setUpgradeBanner] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<{ url: string; title: string } | null>(null);
@@ -108,7 +132,24 @@ export function WorkspaceApp({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Hydrate visitor-specific workspace in Demo Mode (prevents Vercel /tmp resets across visits)
+  useEffect(() => {
+    if (initialMode !== 'demo') return;
+    const saved = loadLocalDemo();
+    if (saved) {
+      setProfile(saved.profile);
+      setItems(saved.items);
+      if (saved.items[0]?.slug) setSelectedSlug(saved.items[0].slug);
+    } else {
+      saveLocalDemo(initialProfile, initialItems);
+    }
+  }, [initialMode, initialProfile, initialItems]);
+
   const planSpec = PLANS[profile.plan];
+
+  function persistDemo(nextProfile: UserProfile, nextItems: OutreachItem[]) {
+    if (initialMode === 'demo') saveLocalDemo(nextProfile, nextItems);
+  }
 
   function notify(msg: string) {
     setToastMsg(msg);
@@ -175,11 +216,50 @@ export function WorkspaceApp({
     }
   }
 
+  function updateCurrentInline(patch: Partial<Pick<OutreachItem, 'email_subject' | 'email_body' | 'linkedin_note'>>) {
+    if (!current) return;
+    const nextItems = items.map((x) => (x.slug === current.slug ? { ...x, ...patch } : x));
+    setItems(nextItems);
+    persistDemo(profile, nextItems);
+  }
+
+  async function saveInlineEdit(itemToSave: OutreachItem) {
+    if (savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await fetch(withBase('/api/outreach/edit'), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: itemToSave.slug,
+          email_subject: itemToSave.email_subject,
+          email_body: itemToSave.email_body,
+          linkedin_note: itemToSave.linkedin_note,
+        }),
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function runAction(kind: 'SEND' | 'FOLLOWUP' | 'REPLIED' | 'CLOSE' | 'UNDO') {
     if (!current || busy) return;
     const nextCandidate = visible[currentIdx + 1]?.slug || visible[currentIdx - 1]?.slug || null;
     setBusy(true);
     try {
+      if (initialMode === 'demo') {
+        const updated = applyLocalStatus(current, kind);
+        const nextItems = items.map((x) => (x.slug === current.slug ? updated : x));
+        setItems(nextItems);
+        persistDemo(profile, nextItems);
+        if ((kind === 'SEND' || kind === 'FOLLOWUP' || kind === 'CLOSE') && nextCandidate) {
+          setSelectedSlug(nextCandidate);
+          setContactIdx(0);
+        }
+        notify(`Marked ${kind.toLowerCase()}`);
+        return;
+      }
+
       const res = await fetch(withBase('/api/outreach/action'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -229,7 +309,9 @@ export function WorkspaceApp({
         return;
       }
       if (data.draftId) {
-        setItems((prev) => prev.map((x) => (x.slug === current.slug ? { ...x, gmail_draft_id: data.draftId } : x)));
+        const nextItems = items.map((x) => (x.slug === current.slug ? { ...x, gmail_draft_id: data.draftId } : x));
+        setItems(nextItems);
+        persistDemo(profile, nextItems);
       }
       notify(data.message || 'Saved to Gmail Drafts');
     } catch {
@@ -246,7 +328,12 @@ export function WorkspaceApp({
       const res = await fetch(withBase('/api/outreach/generate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ count: planSpec.dailyBatchLimit }),
+        body: JSON.stringify({
+          count: planSpec.dailyBatchLimit,
+          ...(initialMode === 'demo'
+            ? { profileOverride: profile, existingSlugs: items.map((i) => i.slug) }
+            : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -257,15 +344,23 @@ export function WorkspaceApp({
         setUpgradeBanner(data.reason);
         return;
       }
-      if (Array.isArray(data.items)) {
-        setItems(data.items);
-      }
-      if (data.profile) setProfile(data.profile);
-      if (data.added?.length) {
+      if (initialMode === 'demo' && Array.isArray(data.added) && data.added.length > 0) {
+        const merged = [...data.added, ...items];
+        setItems(merged);
+        persistDemo(profile, merged);
         setFilter('todo');
         setSelectedSlug(data.added[0].slug);
         setContactIdx(0);
-        notify(`Generated ${data.added.length} new tailored founder briefs`);
+        notify(`Matched ${data.added.length} new funded startups`);
+      } else if (Array.isArray(data.items) && initialMode === 'live') {
+        setItems(data.items);
+        if (data.profile) setProfile(data.profile);
+        if (data.added?.length) {
+          setFilter('todo');
+          setSelectedSlug(data.added[0].slug);
+          setContactIdx(0);
+          notify(`Matched ${data.added.length} new funded startups`);
+        }
       } else if (data.reason) {
         notify(data.reason);
       }
@@ -311,23 +406,21 @@ export function WorkspaceApp({
 
   return (
     <div className="min-h-dvh bg-[#fbfaf8] text-[#141413]">
-      {/* Top Bar */}
+      {/* Clean 5-control Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e3db] bg-white px-5 py-3">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <WarmdoorLogo />
-          <span className="rounded-full border border-[#fed7aa] bg-[#fff7ed] px-2.5 py-0.5 font-mono-code text-[11px] font-medium text-[#c2410c]">
-            {planSpec.name}
-          </span>
-          {initialMode === 'demo' && (
-            <span className="hidden rounded-full border border-[#e6e3db] bg-[#f4f2ec] px-2 py-0.5 font-mono-code text-[10px] text-[#696862] sm:inline-block">
-              Interactive Demo
-            </span>
-          )}
+          <Link
+            href="/pricing"
+            className="rounded-full border border-[#fed7aa] bg-[#fff7ed] px-2.5 py-0.5 font-mono-code text-[11px] font-medium text-[#c2410c] hover:border-[#f26522]"
+          >
+            {planSpec.name}{profile.plan === 'free' ? ' · Upgrade' : ''}
+          </Link>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 font-mono-code text-xs text-[#696862]">
+        <div className="flex items-center gap-3 font-mono-code text-xs text-[#696862]">
           <span className="inline-flex items-center gap-2 text-[#141413]">
-            <b>{stats.contacted} / {profile.campaign_goal}</b>
+            <b>{stats.contacted}/{profile.campaign_goal}</b>
             <span
               className="h-1.5 w-24 overflow-hidden rounded-full bg-[#e6e3db]"
               role="progressbar"
@@ -336,26 +429,13 @@ export function WorkspaceApp({
               aria-valuemax={profile.campaign_goal}
               aria-label="Campaign progress"
             >
-              <span
-                className="block h-full bg-[#f26522] transition-all"
-                style={{ width: `${pct}%` }}
-              />
+              <span className="block h-full bg-[#f26522] transition-all" style={{ width: `${pct}%` }} />
             </span>
           </span>
-          <span className="rounded-md border border-[#e6e3db] bg-[#fbfaf8] px-2 py-1">
-            <b className="text-[#141413]">{stats.todo}</b> to do
-          </span>
-          {stats.due > 0 && (
-            <span className="rounded-md border border-[#fed7aa] bg-[#fff7ed] px-2 py-1 text-[#c2410c]">
-              <b>{stats.due}</b> due
-            </span>
-          )}
-          <span className="rounded-md border border-[#e6e3db] bg-[#fbfaf8] px-2 py-1">
-            <b className="text-[#141413]">{stats.replied}</b> replied
-          </span>
+          <span className="hidden sm:inline">{stats.todo} to do · {stats.replied} replied</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={generating}
@@ -370,15 +450,8 @@ export function WorkspaceApp({
             href="/onboarding"
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#e6e3db] bg-white px-3 py-1.5 text-xs font-medium text-[#3d3c39] hover:border-[#cfcbc0] hover:text-[#141413]"
           >
-            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Proof Bank
-          </Link>
-
-          <Link
-            href="/pricing"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#e6e3db] bg-white px-3 py-1.5 text-xs font-medium text-[#c2410c] hover:border-[#f26522]"
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            {profile.plan === 'free' ? 'Upgrade' : 'Plan'}
+            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{firstName(profile.full_name)}&apos;s Proof</span>
           </Link>
 
           <div className="inline-flex rounded-lg border border-[#e6e3db] bg-[#f4f2ec] p-0.5" role="group" aria-label="View mode">
@@ -415,7 +488,7 @@ export function WorkspaceApp({
               href="/pricing"
               className="rounded-lg bg-[#f26522] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#d95314]"
             >
-              Unlock 10/day ($79/mo or $99 Sprint) →
+              Unlock 10/day ($49/mo or $69 Sprint) →
             </Link>
             <button
               type="button"
@@ -463,7 +536,7 @@ export function WorkspaceApp({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search startup or founder…"
-            className="w-60 rounded-lg border border-[#e6e3db] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141413] placeholder:text-[#9a9890]"
+            className="w-56 rounded-lg border border-[#e6e3db] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141413] placeholder:text-[#9a9890]"
           />
         </div>
       </section>
@@ -556,9 +629,9 @@ export function WorkspaceApp({
           </div>
         </main>
       ) : (
-        <main className="grid min-h-[calc(100dvh-112px)] lg:grid-cols-[320px_minmax(0,1fr)]">
+        <main className="grid min-h-[calc(100dvh-108px)] lg:grid-cols-[310px_minmax(0,1fr)]">
           {/* Left Queue Rail */}
-          <aside className="flex max-h-[300px] flex-col border-b border-[#e6e3db] bg-white lg:sticky lg:top-0 lg:max-h-[calc(100dvh-112px)] lg:border-b-0 lg:border-r">
+          <aside className="flex max-h-[290px] flex-col border-b border-[#e6e3db] bg-white lg:sticky lg:top-0 lg:max-h-[calc(100dvh-108px)] lg:border-b-0 lg:border-r">
             <div className="flex items-center justify-between border-b border-[#efede7] px-4 py-2.5 font-mono-code text-[11px] uppercase tracking-wider text-[#696862]">
               <span>{FILTERS.find(([k]) => k === filter)?.[1]}</span>
               <span>{visible.length ? `${currentIdx + 1} / ${visible.length}` : `0 (${availableStartupsCount} indexed)`}</span>
@@ -757,54 +830,71 @@ export function WorkspaceApp({
                   })}
                 </div>
 
-                {/* Tabbed Outreach Composer */}
+                {/* Inline-Editable Tabbed Outreach Composer */}
                 <div className="overflow-hidden rounded-xl border border-[#e6e3db] bg-white shadow-2xs">
-                  <div className="flex items-stretch gap-1 border-b border-[#e6e3db] bg-[#fbfaf8] px-3" role="tablist" aria-label="Outreach channels">
-                    {(
-                      [
-                        ['email', `Email · ${wordCount}w`],
-                        ['linkedin', `LinkedIn · ${linkedinNote.length}/300`],
-                        ['followups', `Follow-ups · ${current.followups.length}`],
-                      ] as [MsgTab, string][]
-                    ).map(([tabKey, label]) => {
-                      const active = msgTab === tabKey;
-                      return (
-                        <button
-                          key={tabKey}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setMsgTab(tabKey)}
-                          className={`relative min-h-11 px-3 text-xs font-medium ${
-                            active ? 'text-[#141413]' : 'text-[#696862] hover:text-[#141413]'
-                          }`}
-                        >
-                          {label}
-                          {active && <span className="absolute inset-x-2 bottom-0 border-b-2 border-[#f26522]" aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
+                  <div className="flex items-center justify-between border-b border-[#e6e3db] bg-[#fbfaf8] px-3">
+                    <div className="flex items-stretch gap-1" role="tablist" aria-label="Outreach channels">
+                      {(
+                        [
+                          ['email', `Email · ${wordCount}w`],
+                          ['linkedin', `LinkedIn · ${linkedinNote.length}/300`],
+                          ['followups', `Follow-ups · ${current.followups.length}`],
+                        ] as [MsgTab, string][]
+                      ).map(([tabKey, label]) => {
+                        const active = msgTab === tabKey;
+                        return (
+                          <button
+                            key={tabKey}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setMsgTab(tabKey)}
+                            className={`relative min-h-11 px-3 text-xs font-medium ${
+                              active ? 'text-[#141413]' : 'text-[#696862] hover:text-[#141413]'
+                            }`}
+                          >
+                            {label}
+                            {active && <span className="absolute inset-x-2 bottom-0 border-b-2 border-[#f26522]" aria-hidden="true" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="hidden font-mono-code text-[10px] text-[#696862] sm:inline">
+                      {savingEdit ? 'Saving…' : 'Click any text to edit inline'}
+                    </span>
                   </div>
 
                   {msgTab === 'email' && (
-                    <div role="tabpanel" className="space-y-4 p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#efede7] pb-3">
-                        <div className="text-sm">
-                          <span className="mr-2 font-mono-code text-[11px] uppercase tracking-wider text-[#696862]">Subject</span>
-                          <span className="font-medium text-[#141413]">{current.email_subject}</span>
-                        </div>
+                    <div role="tabpanel" className="space-y-3.5 p-5">
+                      <div className="flex items-center gap-2 border-b border-[#efede7] pb-3">
+                        <label htmlFor="edit-subject" className="font-mono-code text-[11px] uppercase tracking-wider text-[#696862]">
+                          Subject
+                        </label>
+                        <input
+                          id="edit-subject"
+                          value={current.email_subject}
+                          onChange={(e) => updateCurrentInline({ email_subject: e.target.value })}
+                          onBlur={() => saveInlineEdit(current)}
+                          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-[#141413] hover:border-[#e6e3db] focus:border-[#cfcbc0] focus:bg-[#fbfaf8]"
+                        />
                         <button
                           type="button"
                           onClick={() => copy(current.email_subject, 'subject')}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#e6e3db] px-2.5 py-1 text-[11px] font-medium text-[#3d3c39] hover:border-[#cfcbc0]"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e6e3db] px-2.5 py-1 text-[11px] font-medium text-[#3d3c39] hover:border-[#cfcbc0]"
                         >
-                          <Copy className="h-3 w-3" aria-hidden="true" /> Copy subject
+                          <Copy className="h-3 w-3" aria-hidden="true" /> Copy
                         </button>
                       </div>
 
-                      <div className="whitespace-pre-wrap rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4 text-[14px] leading-relaxed text-[#141413]">
-                        {emailBody}
-                      </div>
+                      <label htmlFor="edit-body" className="visually-hidden">Email body</label>
+                      <textarea
+                        id="edit-body"
+                        rows={10}
+                        value={emailBody}
+                        onChange={(e) => updateCurrentInline({ email_body: e.target.value })}
+                        onBlur={() => saveInlineEdit(current)}
+                        className="w-full resize-y rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4 text-[14px] leading-relaxed text-[#141413] focus:border-[#141413] focus:bg-white"
+                      />
 
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="font-mono-code text-xs text-[#696862]">
@@ -843,9 +933,16 @@ export function WorkspaceApp({
 
                   {msgTab === 'linkedin' && (
                     <div role="tabpanel" className="space-y-4 p-5">
-                      <div className="whitespace-pre-wrap rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4 text-[14px] leading-relaxed text-[#141413]">
-                        {linkedinNote}
-                      </div>
+                      <label htmlFor="edit-linkedin" className="visually-hidden">LinkedIn connection note</label>
+                      <textarea
+                        id="edit-linkedin"
+                        rows={4}
+                        maxLength={300}
+                        value={linkedinNote}
+                        onChange={(e) => updateCurrentInline({ linkedin_note: e.target.value })}
+                        onBlur={() => saveInlineEdit(current)}
+                        className="w-full resize-y rounded-lg border border-[#e6e3db] bg-[#fbfaf8] p-4 text-[14px] leading-relaxed text-[#141413] focus:border-[#141413] focus:bg-white"
+                      />
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="font-mono-code text-xs text-[#696862]">{linkedinNote.length} / 300 chars</span>
                         <div className="flex gap-2">
@@ -998,7 +1095,62 @@ export function WorkspaceApp({
                 Close
               </button>
             </div>
-            <iframe src={withBase(previewUrl.url)} title={previewUrl.title} className="w-full flex-1 border-0 bg-[#fbfaf8]" />
+            {initialMode === 'demo' && current ? (
+              <div className="flex-1 overflow-y-auto bg-[#fbfaf8] p-6 sm:p-8">
+                <div className="mx-auto max-w-[660px] rounded-2xl border border-[#e6e3db] bg-white p-6 sm:p-8">
+                  <div className="flex items-center justify-between border-b border-[#efede7] pb-4">
+                    <span className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#52514d]">
+                      {profile.full_name}
+                    </span>
+                    <span className="rounded-full border border-[#fed7aa] bg-[#fff7ed] px-2.5 py-0.5 font-mono-code text-[11px] font-medium text-[#c2410c]">
+                      Brief for {current.company}
+                    </span>
+                  </div>
+                  <h3 className="mt-6 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#141413]">
+                    Hi {firstName(activeContact?.name || 'there')} — I want to build at {current.company} this summer.
+                  </h3>
+                  <p className="mt-3 text-sm leading-relaxed text-[#52514d]">{current.one_liner}</p>
+                  <div className="mt-5 grid grid-cols-2 gap-2 font-mono-code text-[11px] sm:grid-cols-4">
+                    <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-2.5">
+                      <span className="block text-[#696862]">Location</span>{profile.location}
+                    </div>
+                    <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-2.5">
+                      <span className="block text-[#696862]">Availability</span>{profile.availability}
+                    </div>
+                    <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-2.5">
+                      <span className="block text-[#696862]">Work auth</span>{profile.work_auth}
+                    </div>
+                    <div className="rounded-lg border border-[#efede7] bg-[#fbfaf8] p-2.5">
+                      <span className="block text-[#696862]">School</span>{profile.school || 'CS Student'}
+                    </div>
+                  </div>
+                  <div className="mt-6">
+                    <p className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#f26522]">01 · Why {current.company}</p>
+                    <p className="mt-2 text-sm leading-relaxed text-[#262624]">{current.page_data.why}</p>
+                  </div>
+                  <div className="mt-6">
+                    <p className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#f26522]">02 · Verified proof</p>
+                    <ul className="mt-2 space-y-2" role="list">
+                      {(current.page_data.bring || []).map((b, idx) => (
+                        <li key={idx} className="rounded-lg border border-[#efede7] bg-[#fbfaf8] px-3.5 py-2.5 text-sm text-[#262624]">
+                          → {b}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="mt-6 rounded-xl border border-[#fed7aa] bg-[#fffaf6] p-4">
+                    <p className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#c2410c]">
+                      03 · First 2-week project: {current.page_data.first_project_title}
+                    </p>
+                    <div className="mt-2 space-y-2 text-sm leading-relaxed text-[#262624]">
+                      {(current.page_data.first_project || []).map((p, idx) => <p key={idx}>{p}</p>)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <iframe src={withBase(previewUrl.url)} title={previewUrl.title} className="w-full flex-1 border-0 bg-[#fbfaf8]" />
+            )}
           </div>
         )}
       </dialog>

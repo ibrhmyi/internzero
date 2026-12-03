@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, Check, Mail, ShieldCheck, Zap } from 'lucide-react';
 import { WarmdoorLogo } from '@/components/BrandMark';
+import { InstantResumeDrop } from '@/components/InstantResumeDrop';
 import { PricingGrid } from '@/components/PricingGrid';
 
 export default function LandingPage() {
@@ -42,7 +43,7 @@ export default function LandingPage() {
             </div>
 
             <h1 className="mt-6 text-4xl font-semibold leading-[1.06] tracking-[-0.04em] text-[#141413] sm:text-6xl">
-              Skip the 800-applicant portal. Walk through the warm door.
+              Skip the 800-applicant portal. Pitch 100 newly funded founders directly.
             </h1>
 
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#52514d] sm:text-lg">
@@ -54,20 +55,7 @@ export default function LandingPage() {
               memo with a first-project proposal. You send 10 pitches in 60 seconds.
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                href="/app"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#f26522] px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-[#d95314]"
-              >
-                Try interactive queue (3 free startups) <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/u/ibrahim/for/vuon"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#cfcbc0] bg-white px-4 py-2.5 text-sm font-medium text-[#141413] hover:border-[#141413]"
-              >
-                See a live /for brief <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
+            <InstantResumeDrop />
 
             <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 font-mono-code text-xs text-[#696862]">
               <span className="inline-flex items-center gap-1.5">
@@ -271,10 +259,10 @@ export default function LandingPage() {
           <div className="max-w-2xl">
             <p className="font-mono-code text-xs font-medium uppercase tracking-wider text-[#f26522]">Pricing</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
-              One internship pays for this 100× over.
+              Simple pricing. Cancel the day you sign.
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-[#52514d]">
-              Start free with 3 real startups. Upgrade monthly—or pay $99 once for the 90-Day Sprint with full Pro
+              Start free with 3 real startups. Upgrade monthly—or pay $69 once for the 90-Day Sprint with full Pro
               access and no recurring charge.
             </p>
           </div>

@@ -11,6 +11,50 @@ function getGenAI() {
   return new GoogleGenAI({ apiKey: key });
 }
 
+function stableHash(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+export interface ExtractedResumeResult {
+  profilePatch: Partial<Pick<UserProfile, 'full_name' | 'handle' | 'email' | 'school' | 'github_url' | 'linkedin_url' | 'portfolio_url'>>;
+  proofItems: ProofItem[];
+}
+
+export async function extractResumeProfile(rawText: string): Promise<ExtractedResumeResult> {
+  const clean = rawText.replace(/\r/g, '').trim();
+  const emailMatch = clean.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const githubMatch = clean.match(/https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9_-]+/i);
+  const linkedinMatch = clean.match(/https?:\/\/(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_-]+/i);
+  const lines = clean
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  // Best-effort name from first short non-URL, non-email line
+  const probableName = lines.find(
+    (l) => l.length >= 4 && l.length <= 42 && !l.includes('@') && !l.includes('http') && /^[A-Za-z .'-]+$/.test(l)
+  );
+  const schoolLine = lines.find((l) => /(university|institute|college|stanford|berkeley|mit|waterloo|cmu|minerva)/i.test(l));
+
+  const patch: ExtractedResumeResult['profilePatch'] = {};
+  if (probableName) {
+    patch.full_name = probableName;
+    patch.handle = probableName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'builder';
+  }
+  if (emailMatch) patch.email = emailMatch[0];
+  if (githubMatch) patch.github_url = githubMatch[0];
+  if (linkedinMatch) patch.linkedin_url = linkedinMatch[0];
+  if (schoolLine) patch.school = schoolLine.slice(0, 90);
+
+  const proofItems = await extractProofItemsFromResume(clean);
+  return { profilePatch: patch, proofItems };
+}
+
 export async function extractProofItemsFromResume(rawText: string): Promise<ProofItem[]> {
   const ai = getGenAI();
   if (ai && rawText.trim().length > 40) {
@@ -43,22 +87,27 @@ ${rawText.slice(0, 8000)}`,
     }
   }
 
-  // Deterministic grounded extractor (zero hallucination fallback)
   const lines = rawText
     .split(/\n+/)
-    .map((l) => l.replace(/^[-•*]\s*/, '').trim())
-    .filter((l) => l.length > 24);
+    .map((l) => l.replace(/^[-•*▪]\s*/, '').trim())
+    .filter((l) => l.length > 28 && !/^education$|^experience$|^skills$|^projects$/i.test(l));
 
-  if (lines.length === 0) return [];
+  // Prefer lines containing numbers/metrics so proof is concrete
+  const ranked = [...lines].sort((a, b) => {
+    const hasNum = (s: string) => (/\d/.test(s) ? 1 : 0);
+    return hasNum(b) - hasNum(a);
+  });
 
-  return lines.slice(0, 5).map((line, idx) => {
-    const metricMatch = line.match(/(\$?\d[\d,.]*[KMBkmb+%]?(?:\s+\w+)?)/);
-    const titlePart = line.split(/[:—–-]/)[0]?.trim() || `Highlight ${idx + 1}`;
+  if (ranked.length === 0) return [];
+
+  return ranked.slice(0, 5).map((line, idx) => {
+    const metricMatch = line.match(/(\$?\d[\d,.]*[KMBkmb+%]?(?:\s+[a-zA-Z]+)?)/);
+    const titlePart = line.split(/[:—–|-]/)[0]?.trim() || `Highlight ${idx + 1}`;
     return {
       id: `parsed-${Date.now()}-${idx}`,
       category: idx === 0 ? 'Experience' : 'Project',
       title: titlePart.slice(0, 52),
-      metric: metricMatch ? metricMatch[0] : 'Verified highlight',
+      metric: metricMatch ? metricMatch[0] : 'Shipped in production',
       description: line.slice(0, 220),
       url: '',
     };
@@ -77,6 +126,8 @@ function rankProofForStartup(proofItems: ProofItem[], startup: StartupRecord): P
   });
 }
 
+const ANGLE_NAMES = ['direct-hook', 'first-project-lead', 'builder-peer', 'momentum-hook'] as const;
+
 function buildFallbackOutreach(profile: UserProfile, startup: StartupRecord, appUrl: string): Omit<OutreachItem, 'id' | 'followup_due'> {
   const contact = startup.contacts[0] || {
     name: 'Founder',
@@ -92,28 +143,72 @@ function buildFallbackOutreach(profile: UserProfile, startup: StartupRecord, app
   const p2 = topProof[1];
   const shortHost = appUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
   const pageUrlDisplay = `${shortHost}/u/${profile.handle}/for/${startup.slug}`;
+  const angleIdx = stableHash(`${profile.handle}:${startup.slug}`) % ANGLE_NAMES.length;
+  const stageShort = startup.stage.split('·')[0].trim();
 
-  const proofSentence = [
-    p1 ? `${p1.title} (${p1.metric || p1.description.slice(0, 60)})` : '',
-    p2 ? `${p2.title} (${p2.metric || p2.description.slice(0, 60)})` : '',
-  ]
-    .filter(Boolean)
-    .join(' and ');
+  const proofA = p1 ? `${p1.title} (${p1.metric || p1.description.slice(0, 60)})` : profile.headline;
+  const proofB = p2 ? `${p2.title} (${p2.metric || p2.description.slice(0, 55)})` : '';
+  const combinedProof = [proofA, proofB].filter(Boolean).join(' and ');
 
-  const emailBody = `Hi ${founderFirst},
+  const projectTitle = `a public benchmark & starter kit for ${startup.company}`;
+  const signOff = `${senderFirst}\n${profile.portfolio_url ? profile.portfolio_url.replace(/^https?:\/\//, '') : pageUrlDisplay}`;
 
-I want to build at ${startup.company} this summer. ${startup.one_liner} — and congrats on the momentum (${startup.stage.split('·')[0].trim()}).
+  let subject = `5 minutes? ${profile.location === 'San Francisco' ? 'SF ' : ''}intern for ${startup.company}`;
+  let emailBody = '';
 
-What I bring: ${proofSentence || profile.headline}. I study at ${profile.school || 'university'} and ship fast in production.
+  if (angleIdx === 0) {
+    subject = `${startup.company} summer intern — 5 min?`;
+    emailBody = `Hi ${founderFirst},
 
-I made a one-pager for you: ${pageUrlDisplay}
+${startup.one_liner} That's a sharp wedge, and I want to help build it at ${startup.company} this summer.
+
+Previously I shipped ${combinedProof}. I study at ${profile.school || 'university'} and can move straight into production code.
+
+I put together a quick one-pager with a concrete first-project idea for ${startup.company}: ${pageUrlDisplay}
+
+Free for a 5-minute call this week or next? I'm in ${profile.location} (${profile.availability}; ${profile.work_auth}).
+
+${signOff}`;
+  } else if (angleIdx === 1) {
+    subject = `Quick idea for ${startup.company}`;
+    emailBody = `Hi ${founderFirst},
+
+I spent time looking at ${startup.company} and wrote up a short first-project idea (${projectTitle}): ${pageUrlDisplay}
+
+Quick context on me: ${combinedProof}. I'm at ${profile.school || 'university'}, based in ${profile.location}, and looking for a summer engineering internship (${profile.availability}; ${profile.work_auth}).
+
+If you have 5 minutes this week or next, I'd love to hear what's actually top of your backlog instead of guessing from the outside.
+
+${signOff}`;
+  } else if (angleIdx === 2) {
+    subject = `Builder in ${profile.location} -> ${startup.company}`;
+    emailBody = `Hi ${founderFirst},
+
+Short note: I want to intern on the engineering team at ${startup.company} this summer.
+
+Proof I ship: ${proofA}.${proofB ? ` Also built ${proofB}.` : ''} ${profile.school ? `Studying at ${profile.school}.` : ''}
+
+I wrote a 60-second brief specifically for ${startup.company}: ${pageUrlDisplay}
+
+Worth a 5-minute chat? In ${profile.location}, available ${profile.availability} (${profile.work_auth}).
+
+${signOff}`;
+  } else {
+    subject = `Congrats on ${stageShort} — ${startup.company} intern?`;
+    emailBody = `Hi ${founderFirst},
+
+Congrats on ${startup.company}'s momentum (${stageShort}). ${startup.one_liner}
+
+I'd love to join as a summer intern and contribute right away. My background: ${combinedProof}, studying at ${profile.school || 'university'}.
+
+Here is a one-page brief I made for you: ${pageUrlDisplay}
 
 Do you have 5 minutes for a call this week or next? I'm in ${profile.location} (${profile.availability}; ${profile.work_auth}).
 
-${senderFirst}
-${profile.portfolio_url ? profile.portfolio_url.replace(/^https?:\/\//, '') : pageUrlDisplay}`;
+${signOff}`;
+  }
 
-  const linkedinNote = `Hi ${founderFirst} — ${profile.school ? profile.school.split('(')[0].trim() : 'CS'} builder in ${profile.location}. ${p1 ? `Built ${p1.title} (${p1.metric}). ` : ''}I'd love to intern at ${startup.company} this summer and sent a short email. 5 minutes sometime?`.slice(0, 295);
+  const linkedinNote = `Hi ${founderFirst} — ${profile.school ? profile.school.split('(')[0].trim() : 'CS'} builder in ${profile.location}. ${p1 ? `Shipped ${p1.title} (${p1.metric}). ` : ''}Sent a quick note + one-pager about interning at ${startup.company} this summer. 5 min sometime?`.slice(0, 295);
 
   return {
     slug: startup.slug,
@@ -122,15 +217,15 @@ ${profile.portfolio_url ? profile.portfolio_url.replace(/^https?:\/\//, '') : pa
     website: startup.website,
     hq: startup.hq,
     stage: startup.stage,
-    fit_note: `Matched on ${startup.domains.slice(0, 2).join(' + ') || 'startup stage'} with ${p1?.title || 'your proof bank'}.`,
+    fit_note: `Matched on ${startup.domains.slice(0, 2).join(' + ') || 'startup stage'} · angle: ${ANGLE_NAMES[angleIdx]} · proof: ${p1?.title || 'profile'}.`,
     sources: startup.sources,
     contacts: startup.contacts,
     status: 'ready',
-    email_subject: `5 minutes? ${profile.location === 'San Francisco' ? 'SF ' : ''}intern for ${startup.company}`,
+    email_subject: subject,
     email_body: emailBody,
     linkedin_note: linkedinNote,
     followups: [
-      `Hi ${founderFirst}, quick bump. Happy to stop by for 5 minutes in ${profile.location} or hop on a quick call. The one-pager is at ${pageUrlDisplay}. ${senderFirst}`,
+      `Hi ${founderFirst}, quick bump. Happy to stop by for 5 minutes in ${profile.location} or hop on a quick call. The brief is at ${pageUrlDisplay}. ${senderFirst}`,
       `Hi ${founderFirst}, last note from me. If a summer intern isn't on the plan right now, no worries. If that changes, I'd love to help build ${startup.company}. ${senderFirst}`,
     ],
     page_data: {
@@ -138,7 +233,7 @@ ${profile.portfolio_url ? profile.portfolio_url.replace(/^https?:\/\//, '') : pa
       bring: topProof.length
         ? topProof.map((p) => `${p.title}${p.metric ? ` (${p.metric})` : ''}: ${p.description}`)
         : [profile.headline || 'Production engineering, fast execution, and end-to-end ownership.'],
-      first_project_title: `a focused benchmark & starter kit for ${startup.company}`,
+      first_project_title: projectTitle,
       first_project: [
         `Build a reproducible public benchmark and developer starter workflow demonstrating ${startup.company} on 10 real-world production scenarios, highlighting latency, accuracy, and edge cases.`,
         `It gives prospective users concrete proof to try ${startup.company} immediately and gives your team an automated regression check. It's an outsider's first idea; I'd rather work on whatever you need most.`,
@@ -163,13 +258,15 @@ export async function generateOutreachForStartup(
   const shortHost = appUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
   const pageUrlDisplay = `${shortHost}/u/${profile.handle}/for/${startup.slug}`;
   const contact = startup.contacts[0];
+  const angle = ANGLE_NAMES[stableHash(`${profile.handle}:${startup.slug}`) % ANGLE_NAMES.length];
 
   try {
     const prompt = `You write razor-sharp founder cold outreach for CS/SWE students seeking startup internships.
 STRICT GUARDRAILS:
 - ONLY use facts about the candidate from CANDIDATE JSON. NEVER invent metrics, titles, schools, or projects.
-- Email body: 90 to 125 words. Direct, confident, warm. Zero exclamation marks, zero buzzwords ("passionate", "synergy", "I hope this finds you well").
-- Must include the one-pager URL: ${pageUrlDisplay}
+- Style angle to use: "${angle}" (avoid repetitive cookie-cutter phrasing).
+- Email body: 85 to 120 words. Direct, confident, warm. Zero exclamation marks, zero buzzwords ("passionate", "synergy", "I hope this finds you well").
+- Must include the brief URL: ${pageUrlDisplay}
 - Must ask for a 5-minute call and state availability (${profile.availability}) & work auth (${profile.work_auth}).
 - LinkedIn note: <= 280 characters.
 - First project idea: concrete, modest, outsider's first idea tied directly to ${startup.company}'s product.
@@ -198,7 +295,7 @@ Return ONLY JSON matching:
 {
   "fit_note": "1-sentence match rationale",
   "email_subject": "short plain subject",
-  "email_body": "90-125 word email",
+  "email_body": "85-120 word email",
   "linkedin_note": "<=280 char note",
   "followups": ["day 4 one-line bump", "day 10 polite final note"],
   "page_data": {

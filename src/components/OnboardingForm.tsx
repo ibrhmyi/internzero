@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { withBase } from '@/lib/base-path';
+import { loadLocalDemo, saveLocalDemo } from '@/lib/demo-client';
 import type { ProofItem, UserProfile } from '@/lib/types';
 
 const DOMAIN_OPTIONS = [
@@ -24,6 +25,11 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
+
+  useEffect(() => {
+    const saved = loadLocalDemo();
+    if (saved?.profile) setProfile(saved.profile);
+  }, []);
 
   function updateField<K extends keyof UserProfile>(key: K, value: UserProfile[K]) {
     setProfile((prev) => ({ ...prev, [key]: value }));
@@ -127,6 +133,10 @@ export function OnboardingForm({ initialProfile }: { initialProfile: UserProfile
       if (!res.ok) {
         setStatus({ kind: 'err', msg: data.error || 'Could not save profile' });
         return;
+      }
+      const existing = loadLocalDemo();
+      if (existing) {
+        saveLocalDemo({ ...profile, proof_items: validProof }, existing.items);
       }
       setStatus({ kind: 'ok', msg: 'Proof Bank saved. Opening your queue…' });
       router.push('/app');
