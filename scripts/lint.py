@@ -61,7 +61,7 @@ def has_student_claim(text):
 SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
 NONTERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:st|dr|mr|ms|mrs|vs|e\.g|i\.e)\.$", re.I)
 POSSIBLY_TERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:jr|sr|u\.s|inc)\.$", re.I)
-INTERNSHIP_INTENT = re.compile(r"\bintern\w*\b")
+INTERNSHIP_INTENT = re.compile(r"\bintern(s|ed|ing|ship|ships)?\b")
 
 
 def sentence_units(line):

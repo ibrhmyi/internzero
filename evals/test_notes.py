@@ -62,6 +62,17 @@ class NoteFixtures(unittest.TestCase):
                  "body": f"Quill lists retries by job.\n{intro}\n{proof}\nCan we chat for 15 minutes this week?"}
         self.assertEqual(evaluate({**case, "others": [prior]}), ["note too similar to another note"])
 
+    def test_reused_profile_sentence_about_internal_tools_is_not_exempt(self):
+        proof = "I maintain internal tooling that maps every invalid input to its expected diagnostic."
+        detail = "Orbit saves failing queries as fixtures."
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{proof}\nCould we talk for 15 minutes this week?",
+                "profile": f"- {proof}"}
+        self.assertEqual(evaluate(case), [])
+        prior = {"company": "Quill", "subject": "Job retries",
+                 "body": f"Quill lists retries by job.\n{proof}\nCan we chat this week?"}
+        self.assertEqual(evaluate({**case, "others": [prior]}), ["note too similar to another note"])
+
     def test_reused_profile_intro_can_say_hoping_to_land_an_internship(self):
         intro = "I'm a third-year CS student hoping to land a summer internship."
         detail = "Orbit saves failing queries as fixtures."
