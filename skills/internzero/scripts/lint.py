@@ -19,7 +19,7 @@ BANNED = (
     "in today's fast-paced", "game-changer",
 )
 FUNDING_OPENER = re.compile(r"\b(?:congrats|congratulations)\b.*\b(?:round|funding|raising|raise|series|seed)\b", re.I)
-GREETING = re.compile(r"(?:hi|hello|hey) [^\n.!?,:]+[,:!]", re.I)
+GREETING = re.compile(r"(?:hi|hello|hey) [^\n!?,:]+[,:!](?=\s|$)", re.I)
 ASK = re.compile(r"\b(?:could|can|would|will|may) (?:you|we|i)\b|^(?:please|let me know|do you|are you)\b", re.I)
 CALL_ASK = re.compile(
     r"(?:(?:could|can|would) we (?:have|do|schedule) a 15[- ]minute (?:call|chat)"
@@ -78,10 +78,12 @@ def sentence_units(line):
 
 
 def units(body, *, skip_greeting=True):
-    lines = body.strip().splitlines()
-    if skip_greeting and lines and GREETING.fullmatch(lines[0].strip()):
-        lines.pop(0)
-    return [part.strip() for line in lines for part in sentence_units(line) if part.strip()]
+    parts = [part.strip() for line in body.strip().splitlines() for part in sentence_units(line) if part.strip()]
+    greeting = GREETING.match(parts[0]) if parts else None
+    if not greeting:
+        return parts
+    rest = parts[0][greeting.end():].strip()
+    return ([] if skip_greeting else [greeting[0]]) + ([rest] if rest else []) + parts[1:]
 
 
 def profile_facts(profile):

@@ -186,6 +186,16 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("opening needs a sourced company detail", build.problems(company))
         self.assertFalse(build.apply_action(company, "READY"))
 
+    def test_greeting_with_honorific_does_not_hide_funding_opener(self):
+        for separator in (" ", "\n\n"):
+            with self.subTest(separator=separator):
+                bad = self.record("acme", f"Hi Dr. Lee,{separator}Congrats on the seed round. I tried your compiler.")
+                self.assertIn("funding congratulation opener", build.problems(bad))
+                good = self.record("acme")
+                good["email"]["body"] = f"Hi Dr. Lee,{separator}" + good["email"]["body"]
+                good["email"]["founder_review"] = build.review_record(good["email"], "yes")
+                self.assertEqual(build.problems(good), [])
+
     def test_only_a_yes_founder_review_allows_ready(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
