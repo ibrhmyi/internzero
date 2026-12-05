@@ -160,12 +160,13 @@ class SkillEval(unittest.TestCase):
     def test_founder_email_example_runs_through_verify(self):
         body = metadata(SKILLS / "founder-email" / "SKILL.md")[1]
         example = json.loads(re.search(r"```json\n(.*?)```", body, re.DOTALL).group(1))
-        command = re.search(r"`(python3 scripts/verify\.py [a-z0-9-]+)`", body).group(1).split()
+        command = re.search(r"`(python3 scripts/verify\.py <slug>)`", body).group(1).split()
+        slug = "sample-research"
         with tempfile.TemporaryDirectory() as home, patch.object(build, "ROOT", Path(home) / ".internzero"):
-            path = build.workspace_path("companies/sample.json")
+            path = build.workspace_path(f"companies/{slug}.json")
             path.parent.mkdir(parents=True)
-            build.save({**example, "slug": "sample", "_path": path})
-            with (patch.object(sys, "argv", command[1:]),
+            build.save({**example, "slug": slug, "_path": path})
+            with (patch.object(sys, "argv", [command[1], slug]),
                   patch.object(signals, "page_emails", return_value=["founders@example.org"]),
                   patch.object(verify, "has_mx", return_value=True),
                   contextlib.redirect_stdout(io.StringIO())):

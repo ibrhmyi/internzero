@@ -42,7 +42,8 @@ For example, merge these fields into the local record for `sample`:
 }
 ```
 
-Run `python3 scripts/verify.py sample` and show its confidence and source URL. Use DNS MX only;
+Run `python3 scripts/verify.py <slug>` with the current company record's slug and show its
+confidence and source URL. Use DNS MX only;
 do not probe mail servers or use address-checking vendors. For a reported bounce, record it with
 `python3 scripts/build.py mark <slug> BOUNCED` and offer the next distinct person. Don't reuse an
 `invalid` address. A draft for an EU recipient includes one short line saying where the address
