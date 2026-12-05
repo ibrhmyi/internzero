@@ -61,6 +61,11 @@ def has_student_claim(text):
 SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
 NONTERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:st|dr|mr|ms|mrs|vs|e\.g|i\.e)\.$", re.I)
 POSSIBLY_TERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:jr|sr|u\.s|inc)\.$", re.I)
+INTERNSHIP_INTENT = re.compile(
+    r"\b(?:(?:looking|applying|searching|hoping) for|seeking|interested in|available for|want)"
+    r" (?:[\w–-]+ ){0,7}internship\b"
+    r"|\b(?:looking|hoping|hope|want|plan|like) to intern\b"
+)
 
 
 def sentence_units(line):
@@ -118,8 +123,10 @@ def note_date(record):
 
 def similarity_runs(body, facts):
     tokens = []
-    for unit in units(body, skip_greeting=False):
-        if normalized(unit) in facts:
+    parts = units(body, skip_greeting=False)
+    intro_index = 2 if parts and GREETING.fullmatch(parts[0]) else 1
+    for index, unit in enumerate(parts):
+        if index == intro_index and (intro := normalized(unit)) in facts and INTERNSHIP_INTENT.search(intro):
             tokens.clear()
             continue
         for token in words(unit):
