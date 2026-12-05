@@ -16,8 +16,6 @@ This stays empty until Ibrahim fills it from his local ledger.
 
 ## What you get
 
-*Draft launch copy — feature claims and comparisons below are pending Ibrahim's approval.*
-
 - A short list of startups with a dated reason to reach out.
 - A named contact with a source and confidence label for their address.
 - A small proof idea tied to the company's product and a note in your voice.
