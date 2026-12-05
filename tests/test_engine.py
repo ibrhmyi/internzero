@@ -78,6 +78,17 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(result[0]["name"], "Company 3")
         self.assertTrue(all(not row["roles"] for row in result[1:]))
 
+    def test_discovery_keeps_board_intern_titles_without_keywords(self):
+        jobs = [{"title": title, "posted": days_ago(1), "url": f"https://example.org/jobs/{i}"}
+                for i, title in enumerate(("Data Science Intern", "Design Internship", "International Sales"))]
+        with (patch.object(discover, "fetch", return_value=self.companies(1)),
+              patch.object(signals, "yc", return_value=None),
+              patch.object(signals, "detect", return_value={"ats": "ashby", "token": "example"}),
+              patch.object(signals, "roles", return_value=jobs)):
+            company, = self.discover("--roles")
+        self.assertEqual([(r["title"], r["match"]) for r in company["roles"]],
+                         [("Data Science Intern", "exact"), ("Design Internship", "exact")])
+
     @unittest.skipUnless(os.name == "posix", "POSIX workspace permissions")
     def test_workspace_outputs_use_owner_only_permissions(self):
         company = self.record("acme")

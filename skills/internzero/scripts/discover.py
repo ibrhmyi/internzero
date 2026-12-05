@@ -19,6 +19,7 @@ SOURCE = "https://yc-oss.github.io/api/companies/hiring.json"
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 10
 SEASON = {"winter": 0, "spring": 1, "summer": 2, "fall": 3}
+INTERN_TITLE = re.compile(r"\b(?:interns?|internships?)\b", re.I)
 
 
 def fetch():
@@ -112,11 +113,12 @@ def main():
             m = re.search(r"(\d+)\+?\s*year", str(j.get("min_experience") or ""))
             return int(m.group(1)) if m else 0
 
-        def pick(jobs):
+        def pick(jobs, *, board=False):
             """Exact matches first (internships, keyword titles), then fresh engineering seats; 3 at most."""
             fresh = lambda j: (cutoff <= (j.get("posted") or "") <= today.isoformat()
                                and signals.public_url(j.get("url", "")))
             exact = [dict(j, match="exact") for j in jobs if (j.get("type", "").lower() == "internship"
+                     or (board and INTERN_TITLE.search(j["title"]))
                      or any(p.search(j["title"]) for p in pats))]
             kept = [j for j in exact if fresh(j)]
             kept.sort(key=lambda j: j["posted"], reverse=True)
@@ -149,7 +151,7 @@ def main():
                 try:
                     roles = signals.roles(board["ats"], board["token"])
                     x["board"], x["open_roles"] = board, len(roles)
-                    x["roles"] = pick([dict(r, type="") for r in roles])
+                    x["roles"] = pick([dict(r, type="") for r in roles], board=True)
                 except (OSError, ValueError):
                     pass
             x.setdefault("roles", [])
