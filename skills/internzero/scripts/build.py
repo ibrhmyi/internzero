@@ -235,8 +235,12 @@ TEAM_INBOXES = {"contact", "hello", "hi", "info", "team", "support", "jobs", "ca
                 "founder", "founders", "press", "sales"}
 
 
+def contact_address(person):
+    return (person.get("email") or "").strip().lower()
+
+
 def primary_address(c):
-    return ((c.get("contacts") or [{}])[0].get("email") or "").strip().lower()
+    return contact_address((c.get("contacts") or [{}])[0])
 
 
 def invalid_primary(c):
@@ -414,8 +418,10 @@ def apply_action(c, kind, note="", *, companies=None, sent_date=None):
 
 def next_contact(c):
     contacts = c.get("contacts") or []
+    bounced = {contact_address(p) for p in contacts if p.get("bounced") and contact_address(p)}
     return next((p for p in contacts[1:] if not p.get("bounced")
-                 and p.get("deliverability") != "invalid" and p.get("name") != contacts[0].get("name")), None)
+                 and p.get("deliverability") != "invalid" and p.get("name") != contacts[0].get("name")
+                 and contact_address(p) not in bounced), None)
 
 
 # ---------- pipeline.csv + today.md ----------

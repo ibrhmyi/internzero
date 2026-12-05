@@ -457,6 +457,18 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
         self.assertEqual(build.next_contact(company)["name"], "Casey Test")
 
+    def test_next_contact_skips_addresses_matching_any_bounced_contact(self):
+        company = self.record("acme")
+        company["contacts"] += [
+            {"name": "Another Founder", "email": " RILEY@EXAMPLE.ORG ", "deliverability": "verified"},
+            {"name": "Former Contact", "email": "former@example.org", "bounced": True},
+            {"name": "Another Alias", "email": "Former@example.org", "deliverability": "verified"},
+            {"name": "Casey Test", "email": "casey@example.org", "deliverability": "verified"},
+        ]
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        self.assertEqual(build.next_contact(build.load()[0])["name"], "Casey Test")
+
     def test_mark_ready_and_rebuild_agree_on_replacement_intro_after_bounce(self):
         company, recent = (self.record(slug) for slug in ("acme", "recent"))
         company["_path"].parent.mkdir(parents=True)
