@@ -29,12 +29,18 @@ CALL_ASK = re.compile(
 )
 CONDITION = r"(?:if|unless|assuming|supposing|in case)"
 IDEA = re.compile(rf"^(?:{CONDITION}\b[^,;]+[,;] )?(?:i could |i would |i'd |one idea is to )")
-FACT_BOUNDARY = re.compile(r"[.!?;,:]|\b(?:because|since|then|but|given that)\b")
+ADVERBS = r"(?:(?:also|already|currently|now|previously|still) )*"
+PARTICIPLE = (r"(?:been|built|contributed|created|developed|done|graduated|had|implemented|led|made|"
+              r"maintained|managed|run|shipped|studied|worked|written)")
+CONDITIONAL_VERB = re.compile(rf"\b{CONDITION} i {ADVERBS}"
+                              r"(?:am|build|contribute|create|develop|graduate|have|implement|lead|"
+                              r"maintain|make|manage|run|ship|study|work|write)\b")
 STUDENT_CLAIM = re.compile(
-    r"\b(?:i (?:(?:also|already|currently|now|previously|still) )?"
+    rf"\b(?:i {ADVERBS}"
     r"(?:am|build|built|contribute|contributed|create|created|develop|developed|graduate|graduated|have|"
     r"implement|implemented|lead|led|made|maintain|maintained|make|manage|managed|ran|run|ship|shipped|"
-    r"study|studied|was|work|worked|write|wrote)|i'm|i've|my (?:work|project|tool|graduation))\b"
+    rf"study|studied|was|work|worked|write|wrote)|i'd {ADVERBS}{PARTICIPLE}|i'm|i've|"
+    r"my (?:work|project|tool|graduation))\b"
 )
 LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}(?:/[^\s<>]*)?(?![\w.]))", re.I)
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
@@ -47,11 +53,7 @@ def normalized(text):
 
 
 def has_student_claim(text):
-    for match in STUDENT_CLAIM.finditer(text):
-        leading_clause = FACT_BOUNDARY.split(text[:match.start()])[-1]
-        if not re.search(rf"\b{CONDITION}\b", leading_clause):
-            return True
-    return False
+    return bool(STUDENT_CLAIM.search(CONDITIONAL_VERB.sub(" ", text)))
 
 
 def units(body):

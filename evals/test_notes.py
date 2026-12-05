@@ -81,10 +81,14 @@ class NoteFixtures(unittest.TestCase):
             with self.subTest(idea=idea):
                 self.assertEqual(evaluate({"detail": detail, "subject": "Query fixtures",
                                            "body": f"{detail} {idea} {ask}"}), [])
-        claimed = "If I run into a timeout, I could add a fixture because I maintain a parser."
-        self.assertEqual(evaluate({"detail": detail, "subject": "Query fixtures",
-                                   "body": f"{detail} {claimed} {ask}"}),
-                         ["claim without company or profile evidence"])
+        for claimed in ("If I run into a timeout, I could add a fixture because I maintain a parser.",
+                        "I could add a fixture if the parser I built supports your syntax.",
+                        "I'd built a parser for this format.", "I'd already built a parser for this format.",
+                        "I could verify the format if I run into issues with the parser I built."):
+            with self.subTest(claimed=claimed):
+                self.assertEqual(evaluate({"detail": detail, "subject": "Query fixtures",
+                                           "body": f"{detail} {claimed} {ask}"}),
+                                 ["claim without company or profile evidence"])
 
     def test_twenty_bad_notes_fail_for_the_expected_reasons(self):
         cases = json.loads((FIXTURES / "bad.json").read_text())
