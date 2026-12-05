@@ -186,11 +186,9 @@ def reply_event(c, kind, today, history, address):
     current = primary_address(c)
     address = address.lower() or current
     sends = [i for i, event in enumerate(history) if event["kind"] == "SENT"]
-    target = next((i for i in reversed(sends) if address and history[i].get("address") == address), None)
-    if target is None:
-        if not sends or history[sends[-1]].get("address") or address != current:
-            return None, False
-        target = sends[-1]
+    if not sends:
+        return None, False
+    target = next((i for i in reversed(sends) if address and history[i].get("address") == address), sends[-1])
     active = target == sends[-1]
     preceding_send = target
     for i, event in enumerate(history[target + 1:], target + 1):

@@ -40,7 +40,6 @@ class LedgerTest(unittest.TestCase):
         company.update(status="ready", contacts=[self.contact("Casey Test", "casey@example.org")],
                        signal={"type": "role"})
         self.assertTrue(build.apply_action(company, "SENT"))
-        self.assertFalse(build.apply_action(company, "REPLIED", "unknown@example.org"))
         with (patch("sys.argv", ["build.py", "mark", "orbit", "REPLIED", "Riley@example.org"]),
               contextlib.redirect_stdout(io.StringIO())):
             build.main()
@@ -54,6 +53,27 @@ class LedgerTest(unittest.TestCase):
         self.assertTrue(build.apply_action(saved, "REPLIED"))
         self.assertEqual(saved["ledger_events"][-1]["address"], "casey@example.org")
         self.assertEqual(ledger.summarize([saved])["by_signal"]["role"]["human_replies"], 1)
+
+    def test_reply_from_another_address_uses_the_latest_recipient_and_stops_followups(self):
+        company = self.ready_company()
+        self.assertFalse(build.apply_action(company, "REPLIED", "riley@example.org"))
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        company.update(status="ready", contacts=[self.contact(address="founders@example.org")],
+                       signal={"type": "role"})
+        self.assertTrue(build.apply_action(company, "SENT"))
+        company["sent_on"] = "2026-01-01"
+        self.assertIsNotNone(build.followup_due(company))
+        self.assertTrue(build.apply_action(company, "REPLIED", "casey@example.org"))
+        saved = build.load()[0]
+        self.assertEqual(saved["status"], "replied")
+        self.assertIsNone(build.followup_due(saved))
+        event = saved["ledger_events"][-1]
+        self.assertEqual(event["address"], "casey@example.org")
+        self.assertEqual(saved["ledger_events"][event["send_index"]]["address"], "founders@example.org")
+        result = ledger.summarize([saved])
+        self.assertEqual(result["by_signal"]["launch"]["human_replies"], 0)
+        self.assertEqual(result["by_signal"]["role"]["human_replies"], 1)
 
     def test_repeated_undo_removes_only_the_matching_event_after_each_reload(self):
         company = self.ready_company()

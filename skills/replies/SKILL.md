@@ -25,8 +25,8 @@ Only for a confirmed human response, record it with `python3 scripts/build.py ma
 this stops follow-ups to that contact and updates local stats. When the sender's address is
 known, pass it as the last argument to either outcome mark, for example
 `python3 scripts/build.py mark <slug> REPLIED <sender-address>`. Without it, the engine uses
-the current contact. Don't guess an address; if it has no matching outreach record, ask
-the student to check their record.
+the current contact. Don't guess an address. If a known address doesn't match an earlier
+recipient, the response is recorded against the most recent outreach.
 
 Use the student's availability and claims from `profile.md`. Return plain text for their
 review, not a delivered message.
