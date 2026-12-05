@@ -78,7 +78,7 @@ def problems(c, *, recover_note=False):
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
     ignored = {"_path"}
-    if recover_note or c.get("status") in ("rewrite", "skipped"):
+    if recover_note or c.get("status") != "ready":
         ignored.update(("email", "followups"))
     if re.search(r"TODO|TBD|lorem|\[\[", json.dumps({k: v for k, v in c.items() if k not in ignored})):
         errs.append("placeholder text left in")
@@ -181,6 +181,8 @@ def apply_action(c, kind, note=""):
             c["status"] = "sent"
         else:
             return False
+        if c.get("status") == "ready" and problems(c):
+            c["status"] = "rewrite"
         save(c)
         return True
 
@@ -314,13 +316,12 @@ def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
         slug, kind = sys.argv[2], sys.argv[3].upper()
-        if report_problems(companies, recover_slug=slug if kind in ("REWRITE", "SKIP") else None):
+        if kind != "UNDO" and report_problems(companies, recover_slug=slug if kind in ("REWRITE", "SKIP") else None):
             sys.exit(1)
-        by = {c["slug"]: c for c in companies}
-        c = by.get(slug)
+        c = next((company for company in companies if company.get("slug") == slug), None)
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
-        recorded = apply_ticks(companies)
+        recorded = [] if kind == "UNDO" and any(problems(company) for company in companies) else apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
         ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
@@ -337,6 +338,8 @@ def main():
                 person = next_contact(c)
                 msg += f"; next contact: {person['name']}" if person else "; research another contact"
             print(msg)
+        if kind == "UNDO" and report_problems(companies):
+            return
         write_pipeline(companies)
         write_today(companies)
         return

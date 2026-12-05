@@ -237,6 +237,40 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertNotIn("sent_on", saved)
                 self.assertEqual(build.problems(saved), [])
 
+    def test_close_with_placeholder_draft_passes_check_and_can_be_undone(self):
+        for status in ("rewrite", "skipped"):
+            with self.subTest(status=status):
+                company = self.record("acme", body="TODO")
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                company["status"] = status
+                build.save(company)
+                for args in (["mark", "acme", "CLOSE"], ["--check"], ["mark", "acme", "UNDO"]):
+                    with patch.object(sys, "argv", ["build.py", *args]), contextlib.redirect_stdout(io.StringIO()):
+                        build.main()
+                self.assertEqual(build.load()[0]["status"], status)
+
+    def test_undo_of_skip_keeps_an_invalid_draft_out_of_ready(self):
+        company = self.record("acme", body="word " * 91)
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "SKIP"))
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual(build.load()[0]["status"], "rewrite")
+        self.assertNotIn("- [ ] SENT acme", (self.root / "today.md").read_text())
+
+    def test_undo_still_saves_when_invalid_records_prevent_rendering(self):
+        company, bad = self.record("acme"), self.record("bad")
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "CLOSE"))
+        bad.pop("slug")
+        build.save(bad)
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual(build.load()[0]["status"], "ready")
+        self.assertFalse((self.root / "pipeline.csv").exists())
+
     def test_replacement_contact_has_its_own_followup_schedule(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
@@ -321,6 +355,33 @@ class SignalsTest(unittest.TestCase):
                 handler = signals.PublicRedirectHandler()
                 with self.assertRaises(ValueError):
                     handler.redirect_request(None, None, 302, "Found", {}, url)
+
+    def test_blocks_non_public_ip_sources_and_redirects(self):
+        for host in ("127.0.0.1", "10.0.0.1", "169.254.1.1", "[::1]", "[::ffff:127.0.0.1]",
+                     "[fe80::1]", "localhost", "224.0.0.1"):
+            url = f"http://{host}/"
+            with self.subTest(host=host), patch.object(signals.urllib.request, "build_opener") as opener:
+                with self.assertRaises(ValueError):
+                    signals.get(url)
+                opener.assert_not_called()
+                with self.assertRaises(ValueError):
+                    signals.PublicRedirectHandler().redirect_request(None, None, 302, "Found", {}, url)
+
+    def test_http_and_https_connect_only_to_validated_dns_endpoints(self):
+        sock = signals.socket
+        public = (sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("8.8.8.8", 443))
+        private = (sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("192.168.1.1", 443))
+        for cls in (signals.PublicHTTPConnection, signals.PublicHTTPSConnection):
+            with self.subTest(connection=cls.__name__):
+                connect = cls("example.org")._create_connection
+                with (patch.object(sock, "getaddrinfo", return_value=[public, private]) as resolve,
+                      patch.object(sock, "socket") as new_socket):
+                    with self.assertRaisesRegex(ValueError, "non-public"):
+                        connect(("example.org", 443), 1)
+                    new_socket.assert_not_called()
+                    resolve.return_value = [public]
+                    actual = connect(("example.org", 443), 1)
+                    actual.connect.assert_called_once_with(public[4])
 
     def test_supported_job_boards_use_posting_dates(self):
         data = {
