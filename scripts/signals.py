@@ -7,6 +7,9 @@
   python3 scripts/signals.py roles <greenhouse|lever|ashby> <board-slug>
 """
 import datetime as dt, json, re, sys, urllib.error, urllib.parse, urllib.request
+import http.client
+import ipaddress
+import socket
 
 
 UA = {"User-Agent": "Mozilla/5.0 (internzero)"}
@@ -18,14 +21,72 @@ BOARD_PATTERNS = [
 SKIP_TOKENS = {"embed", "js", "v1", "api"}
 
 
+def global_address(address):
+    ip = ipaddress.ip_address(address)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not (ip.is_multicast or ip.is_reserved or getattr(ip, "is_site_local", False))
+
+
 def public_url(url):
     try:
         parts = urllib.parse.urlsplit(url)
         host = urllib.parse.unquote(parts.hostname or "").encode("idna").decode("ascii").lower().rstrip(".")
     except (UnicodeError, ValueError):
         return False
-    return (parts.scheme in ("http", "https") and bool(host) and not parts.username
-            and not parts.password and host != "linkedin.com" and not host.endswith(".linkedin.com"))
+    if (parts.scheme not in ("http", "https") or not host or parts.username is not None
+            or parts.password is not None or host in ("linkedin.com", "localhost")
+            or host.endswith((".linkedin.com", ".localhost"))):
+        return False
+    try:
+        return global_address(host)
+    except ValueError:
+        return ":" not in host and "%" not in host
+
+
+def connect_public(address, timeout, source_address=None):
+    host, port = address
+    endpoints = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not endpoints or any(not global_address(endpoint[4][0]) for endpoint in endpoints):
+        raise ValueError("source URL resolves to a non-public address")
+    error = None
+    for family, socktype, proto, _, destination in endpoints:
+        connection = None
+        try:
+            connection = socket.socket(family, socktype, proto)
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                connection.settimeout(timeout)
+            if source_address:
+                connection.bind(source_address)
+            connection.connect(destination)
+            return connection
+        except OSError as exc:
+            if connection is not None:
+                connection.close()
+            error = exc
+    raise error
+
+
+class PublicHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_public
+
+
+class PublicHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_public
+
+
+class PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(PublicHTTPConnection, req)
+
+
+class PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(PublicHTTPSConnection, req, context=self._context)
 
 
 class PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -39,7 +100,9 @@ def get(url, timeout=15):
     if not public_url(url):
         raise ValueError("unsupported source URL")
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.build_opener(PublicRedirectHandler()).open(req, timeout=timeout) as response:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), PublicRedirectHandler(),
+                                         PublicHTTPHandler(), PublicHTTPSHandler())
+    with opener.open(req, timeout=timeout) as response:
         return response.read().decode("utf-8", "replace")
 
 

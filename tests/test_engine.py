@@ -356,6 +356,33 @@ class SignalsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     handler.redirect_request(None, None, 302, "Found", {}, url)
 
+    def test_blocks_non_public_ip_sources_and_redirects(self):
+        for host in ("127.0.0.1", "10.0.0.1", "169.254.1.1", "[::1]", "[::ffff:127.0.0.1]",
+                     "[fe80::1]", "localhost", "224.0.0.1"):
+            url = f"http://{host}/"
+            with self.subTest(host=host), patch.object(signals.urllib.request, "build_opener") as opener:
+                with self.assertRaises(ValueError):
+                    signals.get(url)
+                opener.assert_not_called()
+                with self.assertRaises(ValueError):
+                    signals.PublicRedirectHandler().redirect_request(None, None, 302, "Found", {}, url)
+
+    def test_http_and_https_connect_only_to_validated_dns_endpoints(self):
+        sock = signals.socket
+        public = (sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("8.8.8.8", 443))
+        private = (sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("192.168.1.1", 443))
+        for cls in (signals.PublicHTTPConnection, signals.PublicHTTPSConnection):
+            with self.subTest(connection=cls.__name__):
+                connect = cls("example.org")._create_connection
+                with (patch.object(sock, "getaddrinfo", return_value=[public, private]) as resolve,
+                      patch.object(sock, "socket") as new_socket):
+                    with self.assertRaisesRegex(ValueError, "non-public"):
+                        connect(("example.org", 443), 1)
+                    new_socket.assert_not_called()
+                    resolve.return_value = [public]
+                    actual = connect(("example.org", 443), 1)
+                    actual.connect.assert_called_once_with(public[4])
+
     def test_supported_job_boards_use_posting_dates(self):
         data = {
             "greenhouse": {"jobs": [{"title": "Engineering Intern", "updated_at": "2025-09-04",
