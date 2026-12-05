@@ -272,9 +272,19 @@ def stats(companies):
     return out
 
 
+def report_problems(companies):
+    bad = {c["_path"].name: problems(c) for c in companies}
+    for name, errors in bad.items():
+        if errors:
+            print(f"✗ {name}: " + "; ".join(errors))
+    return any(bad.values())
+
+
 def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
+        if report_problems(companies):
+            sys.exit(1)
         by = {c["slug"]: c for c in companies}
         c = by.get(sys.argv[2])
         if not c:
@@ -303,19 +313,16 @@ def main():
         print(json.dumps(stats(load()), indent=1))
         return
     companies = load()
-    bad = {c["_path"].name: problems(c) for c in companies}
-    bad = {k: v for k, v in bad.items() if v}
-    for name, errs in bad.items():
-        print(f"✗ {name}: " + "; ".join(errs))
+    if report_problems(companies):
+        sys.exit(1)
     if "--check" in sys.argv:
-        sys.exit(1 if bad else 0)
+        return
     for d in apply_ticks(companies):
         print("recorded", d)
     workspace_path(".").mkdir(parents=True, exist_ok=True)
     write_pipeline(companies)
     write_today(companies)
     print(f"{len(companies)} companies · today.md written")
-    sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":

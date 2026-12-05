@@ -142,6 +142,24 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
         self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text())
 
+    def test_invalid_record_preserves_pipeline_and_queue(self):
+        good, bad = self.record("good"), self.record("bad")
+        good["_path"].parent.mkdir(parents=True)
+        bad.pop("slug")
+        build.save(good)
+        build.save(bad)
+        pipeline, queue = self.root / "pipeline.csv", self.root / "today.md"
+        pipeline.write_text("existing pipeline\n")
+        queue.write_text("existing queue\n")
+        for args in ([], ["mark", "good", "SKIP"]):
+            with self.subTest(args=args), patch.object(sys, "argv", ["build.py", *args]):
+                with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(SystemExit) as exc:
+                    build.main()
+                self.assertEqual(exc.exception.code, 1)
+                self.assertIn("missing slug", output.getvalue())
+                self.assertEqual(pipeline.read_text(), "existing pipeline\n")
+                self.assertEqual(queue.read_text(), "existing queue\n")
+
     def test_replacement_contact_has_its_own_followup_schedule(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
