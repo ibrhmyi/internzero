@@ -59,13 +59,17 @@ def has_student_claim(text):
 
 
 SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
-ABBREVIATION_END = re.compile(r"(?<!\w)(?:st|dr|mr|ms|mrs|jr|sr|u\.s|inc|vs|e\.g|i\.e)\.$", re.I)
+NONTERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:st|dr|mr|ms|mrs|vs|e\.g|i\.e)\.$", re.I)
+POSSIBLY_TERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:jr|sr|u\.s|inc)\.$", re.I)
 
 
 def sentence_units(line):
     start = 0
     for boundary in SENTENCE_SPACE.finditer(line):
-        if ABBREVIATION_END.search(line, start, boundary.start()):
+        following = line[boundary.end():boundary.end() + 1]
+        if (NONTERMINAL_ABBREVIATION.search(line, start, boundary.start())
+                or ((following.islower() or following.isdigit())
+                    and POSSIBLY_TERMINAL_ABBREVIATION.search(line, start, boundary.start()))):
             continue
         yield line[start:boundary.start()]
         start = boundary.end()

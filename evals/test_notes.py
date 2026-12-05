@@ -70,6 +70,20 @@ class NoteFixtures(unittest.TestCase):
                 sentence = f"An example contains {abbreviation} two words."
                 self.assertEqual(lint.units(f"{sentence} {ask}"), [sentence, ask])
 
+    def test_opener_ending_in_inc_keeps_the_following_intro_separate(self):
+        detail = "Orbit lists its fixtures under Orbit Labs Inc."
+        intro = "I'm a CS student looking for a summer internship."
+        ask = "Could we talk for 15 minutes this week?"
+        case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail} {intro} {ask}",
+                "profile": f"- {intro}"}
+        self.assertEqual(evaluate(case), [])
+        for abbreviation in ("Inc.", "Jr.", "Sr.", "U.S."):
+            with self.subTest(abbreviation=abbreviation):
+                self.assertEqual(lint.units(f"About {abbreviation} Next sentence."),
+                                 [f"About {abbreviation}", "Next sentence."])
+                self.assertEqual(lint.units(f"About {abbreviation} 42 examples."),
+                                 [f"About {abbreviation} 42 examples."])
+
     def test_newer_notes_do_not_make_an_existing_ready_note_fail_similarity(self):
         phrase = "I could add a tiny example that recreates the timeout and checks the failure message."
         older = {"company": "Orbit", "ready_on": "2026-01-01",
