@@ -26,6 +26,14 @@ def evaluate(case):
 
 
 class NoteFixtures(unittest.TestCase):
+    def test_student_internship_intro_uses_confirmed_profile_wording(self):
+        detail = "Orbit's CLI saves failing queries as fixtures."
+        intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."
+        body = f"{detail}\n{intro}\nI could add a replay fixture so users can isolate parse failures.\nCould we talk for 15 minutes this week?"
+        case = {"detail": detail, "subject": "A replay for parse failures", "body": body}
+        self.assertEqual(evaluate({**case, "profile": f"- {intro}"}), [])
+        self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
+
     def test_newer_notes_do_not_make_an_existing_ready_note_fail_similarity(self):
         phrase = "I could add a tiny example that recreates the timeout and checks the failure message."
         older = {"company": "Orbit", "ready_on": "2026-01-01",

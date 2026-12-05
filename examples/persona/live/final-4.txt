@@ -1,0 +1,9 @@
+Subject: A cache key with only case changed
+
+Quill Cache lists cache misses by input hash.
+
+I'm a computer science undergrad in the class of 2028 seeking a June–August internship.
+
+I could run a one-file build twice in cold-cache mode, changing only the filename's case, so developers can tell whether casing explains a miss.
+
+Can we chat for 15 minutes this week?

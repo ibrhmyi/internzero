@@ -7,9 +7,14 @@ description: Use to "write a founder note", "draft outreach" or "draft a follow-
 
 Use the local `profile.md`, a confirmed recipient with address provenance, and a sourced product
 detail. Keep the company source alongside the draft; don't add extra links to the note.
-Open with the product or work, not the funding round or job signal. Write in the student's
-voice, with one true proof point or a small idea they could actually build. Don't imply
-an artifact exists without a working link and the student's review.
+For a first note, open with the product or work, not the funding round or job signal. Then
+add one short line in the student's voice saying who they are and that they're looking for
+an internship. Use the confirmed school, year or graduation date, and internship availability
+from `profile.md`; omit unknown details. Use wording already confirmed in the profile, or
+have the student confirm the exact sentence before recording it there as a standalone fact.
+Offer one true proof point or a small idea they could actually build, and say what the
+company or its users would get out of it. Don't imply an artifact exists without a working
+link and the student's review.
 
 Draft at most 90 words of plain text, with one small ask for a 15-minute call this week and
 at most one link. No tracking, fake thread subjects, funding congratulations or stock AI

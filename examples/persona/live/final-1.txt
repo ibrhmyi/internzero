@@ -1,0 +1,9 @@
+Subject: One missing span across two retries
+
+On Mica Trace, each retry gets its own group of spans.
+
+I'm a CS undergrad graduating in May 2028 and looking for a summer internship.
+
+I could make a three-span replay with the same parent missing twice, so CLI users can see which retry produced an orphaned span.
+
+Could we talk for 15 minutes this week?

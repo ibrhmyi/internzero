@@ -1,0 +1,9 @@
+Subject: Where focus lands after the next submit
+
+Cedar Forms puts focus on the first field that failed validation.
+
+I graduate in May 2028 and am looking for a summer internship in accessibility testing.
+
+I'd test a form with two errors using only the keyboard, then check that fixing the first error moves focus to the second so users don't have to tab through the form again.
+
+Do you have 15 minutes for a call this week?

@@ -1,0 +1,9 @@
+Subject: A worker exit between lease and completion
+
+In Flint Jobs, you can see which worker held the lease last.
+
+I'm looking to intern this summer before finishing my CS degree in May 2028.
+
+One idea is to stop a local worker after it takes a lease and record what the dashboard shows, so operators can tell whether the job was picked up again.
+
+Are you free for a 15-minute chat this week?
