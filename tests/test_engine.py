@@ -832,6 +832,29 @@ class SignalsTest(unittest.TestCase):
                 "casey@example.net", "riley@example.org", "sam@example.com",
             ])
 
+    def test_get_bounds_response_reads_and_rejects_oversized_bodies(self):
+        with patch.object(signals, "MAX_RESPONSE_BYTES", 8):
+            for data in (b"12345678", b"123456789" * 3):
+                with self.subTest(length=len(data)), patch.object(signals, "open_public") as request:
+                    response = request.return_value.__enter__.return_value
+                    response.read.side_effect = io.BytesIO(data).read
+                    if len(data) <= 8:
+                        self.assertEqual(signals.get("https://example.org"), "12345678")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "download limit"):
+                            signals.get("https://example.org")
+                    response.read.assert_called_once_with(9)
+                    request.return_value.__exit__.assert_called_once()
+        handler = signals.PublicRedirectHandler()
+        sock = unittest.mock.Mock()
+        sock.makefile.return_value = io.BytesIO(b"HTTP/1.1 302 Found\r\nContent-Length: 4\r\n\r\nbody")
+        response = signals.http.client.HTTPResponse(sock)
+        response.begin()
+        request = signals.urllib.request.Request("https://example.org")
+        handler.redirect_request(request, response, 302, "Found", {}, "https://example.org/next")
+        self.assertTrue(response.closed)
+        self.assertEqual(response.read(), b"")
+
     def test_blocks_linkedin_directly_and_on_redirect(self):
         for url in ("https://uk.linkedin.com/path", "https://linkedin.com./p", "https://ｌinkedin.com/p",
                     "https://%6cinkedin.com/p"):
