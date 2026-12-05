@@ -1,0 +1,256 @@
+import contextlib
+import csv
+import datetime as dt
+import html
+import io
+import json
+import sys
+import tempfile
+import unittest
+import urllib.parse
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts import build, discover, signals, verify
+
+
+def days_ago(days):
+    return (dt.date.today() - dt.timedelta(days=days)).isoformat()
+
+
+class WorkspaceTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / ".internzero"
+        root = patch.object(build, "ROOT", self.root)
+        root.start()
+        self.addCleanup(root.stop)
+
+    def discover(self, *args):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["discover.py", *args]), contextlib.redirect_stdout(out):
+            discover.main()
+        return json.loads(out.getvalue())
+
+    def test_discovery_defaults_to_five_and_caches_the_mirror(self):
+        with patch.object(signals, "get", return_value=json.dumps(self.companies(12))) as get:
+            self.assertEqual(len(self.discover()), 5)
+            self.assertEqual(len(self.discover("--limit", "100")), 10)
+            get.assert_called_once_with(discover.SOURCE, timeout=60)
+        self.assertTrue((self.root / ".cache/yc_hiring.json").is_file())
+
+    @staticmethod
+    def companies(count):
+        return [
+            {"name": f"Company {i}", "website": f"https://c{i}.example.com",
+             "url": f"https://yc.example.org/companies/c{i}", "batch": "Fall 2025",
+             "all_locations": "San Francisco", "team_size": 12, "status": "Active"}
+            for i in range(count)
+        ]
+
+    def test_research_is_sequential_capped_and_prioritizes_fresh_sourced_roles(self):
+        order = []
+
+        def get_yc(slug):
+            order.append(slug)
+            date = days_ago(1 if slug in ("c3", "c4") else 61)
+            url = "" if slug == "c4" else "https://jobs.example.com/intern"
+            return {"founders": [], "yc_url": "https://example.com/company",
+                    "jobs": [{"title": "Engineering intern", "type": "internship", "posted": date, "url": url}]}
+
+        with (patch.object(discover, "fetch", return_value=self.companies(20)),
+              patch.object(signals, "yc", side_effect=get_yc),
+              patch.object(signals, "detect", return_value=None),
+              patch.object(signals, "find", return_value=None)):
+            result = self.discover("--roles", "--limit", "20", "--days", "120")
+        self.assertEqual(order, [f"c{i}" for i in range(10)])
+        self.assertEqual(result[0]["name"], "Company 3")
+        self.assertTrue(all(not row["roles"] for row in result[1:]))
+
+    def test_git_workspace_and_symlink_escape_are_refused(self):
+        self.root.mkdir()
+        (self.root / ".git").mkdir()
+        with self.assertRaisesRegex(ValueError, "outside any Git workspace"):
+            build.workspace_path("companies")
+        (self.root / ".git").rmdir()
+        (self.root / "companies").symlink_to(self.root.parent, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "outside any Git workspace"):
+            build.load()
+
+    def record(self, slug, body="I tried your compiler. Could we talk this week?"):
+        site = "https://example.org"
+        return {
+            "_path": self.root / "companies" / f"{slug}.json", "slug": slug, "company": slug,
+            "website": site, "hq": "San Francisco", "stage": "Seed", "sources": [site],
+            "signal": {"type": "role", "url": site, "posted": days_ago(1)}, "status": "ready",
+            "email": {"subject": "Your compiler", "body": body},
+            "contacts": [{"name": "Riley Test", "title": "CTO", "email": "riley@example.org",
+                          "deliverability": "verified", "deliverability_source": site}],
+        }
+
+    def test_basic_note_gate_at_90_words_and_no_funding_opener_after_greeting(self):
+        for body, reason in [
+            (" ".join(["word"] * 90), None),
+            (" ".join(["word"] * 91), "note exceeds 90 words"),
+            ("Hi Riley,\n\nCongrats on the seed round. I tried your compiler.", "funding congratulation opener"),
+        ]:
+            with self.subTest(reason=reason):
+                errors = build.problems(self.record("acme", body))
+                self.assertEqual(errors, [reason] if reason else [])
+
+    def test_queue_orders_signals_caps_ready_notes_and_keeps_outputs_local(self):
+        records = [self.record(f"company-{i}") for i in range(12)]
+        records[0]["signal"].update(type="funding")
+        records[1]["signal"].update(type="launch")
+        records[2]["signal"].update(posted=days_ago(61))
+        records[3].update(status="sent", sent_on=days_ago(0))
+        self.root.mkdir()
+        self.assertEqual([c["slug"] for c in sorted(records[:4], key=build.queue_order)],
+                         ["company-3", "company-1", "company-0", "company-2"])
+        build.write_today(records)
+        self.assertEqual((self.root / "today.md").read_text().count("- [ ] SENT "), 4)
+        (self.root / "config.json").write_text(json.dumps({"daily_limit": 99}))
+        build.write_today(records)
+        self.assertEqual((self.root / "today.md").read_text().count("- [ ] SENT "), 9)
+        build.write_pipeline(records)
+        with (self.root / "pipeline.csv").open() as f:
+            self.assertEqual(next(csv.DictReader(f))["address_source"], "https://example.org")
+
+    def test_reported_bounce_invalidates_and_suggests_a_different_person(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company["contacts"] += [
+            {"name": "Riley Test", "email": "riley.other@example.org"},
+            {"name": "Casey Test", "email": "casey@example.org"},
+        ]
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        self.assertEqual(company["status"], "research")
+        self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
+        self.assertEqual(build.next_contact(company)["name"], "Casey Test")
+
+    def test_followup_due_on_days_four_and_ten_stops_on_reply(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(3))
+        self.assertIsNone(build.followup_due(company))
+        company["sent_on"] = days_ago(4)
+        self.assertEqual(build.followup_due(company)[0], 0)
+        self.assertTrue(build.apply_action(company, "FOLLOWUP"))
+        self.assertIsNone(build.followup_due(company))
+        company["sent_on"] = days_ago(10)
+        self.assertEqual(build.followup_due(company)[0], 1)
+        self.assertTrue(build.apply_action(company, "FOLLOWUP"))
+        self.assertFalse(build.apply_action(company, "FOLLOWUP"))
+        self.assertTrue(build.apply_action(company, "REPLIED"))
+        self.assertIsNone(build.followup_due(company))
+
+
+class SignalsTest(unittest.TestCase):
+    def test_extracts_mailto_plain_and_cloudflare_hidden_addresses(self):
+        protected = "casey@example.net"
+        encoded = "42" + "".join(f"{ord(char) ^ 0x42:02x}" for char in protected)
+        body = f'<a href="mailto:riley%40example.org">mail</a> sam@example.com <a data-cfemail="{encoded}"></a>'
+        with patch.object(signals, "get", return_value=body):
+            self.assertEqual(signals.page_emails("https://example.org"), [
+                "casey@example.net", "riley@example.org", "sam@example.com",
+            ])
+
+    def test_blocks_linkedin_directly_and_on_redirect(self):
+        for url in ("https://uk.linkedin.com/path", "https://linkedin.com./p", "https://ｌinkedin.com/p",
+                    "https://%6cinkedin.com/p"):
+            with self.subTest(url=url), patch.object(signals.urllib.request, "build_opener") as opener:
+                with self.assertRaises(ValueError):
+                    signals.get(url)
+                opener.assert_not_called()
+                handler = signals.PublicRedirectHandler()
+                with self.assertRaises(ValueError):
+                    handler.redirect_request(None, None, 302, "Found", {}, url)
+
+    def test_supported_job_boards_use_posting_dates(self):
+        data = {
+            "greenhouse": {"jobs": [{"title": "Engineering Intern", "updated_at": "2025-09-04",
+                                     "absolute_url": "https://example.org/jobs/1"}]},
+            "lever": [{"text": "Engineering Intern", "createdAt": 1609459200000}],
+            "ashby": {"jobs": [{"title": "Engineering Intern", "publishedAt": "2025-09-04T00:00:00Z"}]},
+        }
+        for name, posted in (("greenhouse", ""), ("lever", "2021-01-01"), ("ashby", "2025-09-04")):
+            with self.subTest(name=name), patch.object(signals, "get", return_value=json.dumps(data[name])):
+                self.assertEqual(signals.roles(name, "example")[0]["posted"], posted)
+
+    def test_yc_reads_one_company_and_labels_relative_dates(self):
+        data = {"props": {"company": {"name": "Acme", "founders": [{"full_name": "Riley Test"}]},
+                          "jobPostings": [{"title": "Intern", "url": "/jobs/1", "createdAt": "2 days"}]}}
+        with patch.object(signals, "get", return_value=f'<div data-page="{html.escape(json.dumps(data))}">') as get:
+            result = signals.yc("acme")
+        get.assert_called_once_with("https://www.ycombinator.com/companies/acme/jobs")
+        self.assertEqual(result["founders"][0]["name"], "Riley Test")
+        self.assertEqual(result["jobs"][0]["posted"], days_ago(2))
+        self.assertTrue(result["jobs"][0]["posted_approx"])
+
+
+class VerifyTest(unittest.TestCase):
+    site = "https://example.org"
+    staff = site + "/team"
+
+    def test_dns_looks_for_mx_only_rejects_null_mx_and_caches(self):
+        answers = [
+            {"Status": 0, "Answer": [{"type": 15, "data": "10 mail.example.org."}]},
+            {"Status": 0, "Answer": [{"type": 15, "data": "0 ."}, {"type": 1, "data": "192.0.2.1"}]},
+            {"Status": 2},
+        ]
+        with patch.object(signals, "get", side_effect=[json.dumps(value) for value in answers]) as get:
+            cache = {}
+            self.assertIs(verify.has_mx("example.org", cache), True)
+            self.assertIs(verify.has_mx("example.org", cache), True)
+            self.assertIs(verify.has_mx("example.net", cache), False)
+            self.assertIsNone(verify.has_mx("example.com", cache))
+        self.assertEqual(get.call_count, 3)
+        for call in get.call_args_list:
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(call.args[0]).query)
+            self.assertEqual(query["type"], ["MX"])
+
+    def check(self, people, published=(), known=(), size=12, mx=True):
+        company = {"website": self.site, "contacts": people, "known_emails": known, "team_size": size}
+        with (patch.object(signals, "page_emails", return_value=published),
+              patch.object(verify, "has_mx", return_value=mx)):
+            verify.check(company, {})
+        return [(p["deliverability"], p["deliverability_source"]) for p in people]
+
+    def test_verified_requires_exact_publication_not_an_input_label_or_source_alone(self):
+        people = [
+            {"email": "riley@example.org", "email_source": self.staff},
+            {"email": "casey@example.org", "email_source": self.staff, "email_confidence": "verified"},
+        ]
+        self.assertEqual(self.check(people, published=["riley@example.org"]),
+                         [("verified", self.staff), ("invalid", "")])
+
+    def test_pattern_needs_distinct_published_address_and_guess_needs_mx(self):
+        guess = {"name": "Riley Test", "email": "riley.test@example.org", "email_confidence": "guess"}
+        known = [{"name": "Casey Test", "email": "casey.test@example.org", "email_source": self.staff}]
+        self.assertEqual(self.check([guess], known=known), [("guess", self.site)])
+        self.assertEqual(self.check([guess], known=known, published=["casey.test@example.org"]),
+                         [("likely", self.staff)])
+        self.assertEqual(self.check([guess], known=known, mx=None), [("invalid", self.site)])
+        self.assertEqual(guess["email"], "riley.test@example.org")
+
+    def test_shared_inbox_exception_and_bounce(self):
+        addresses = ["founders@example.org", "team@example.org", "riley@example.org"]
+        people = [{"email": email, "email_source": self.staff} for email in addresses]
+        people[2].update(bounced=True, deliverability_source=self.staff)
+        self.assertEqual(self.check(people, published=addresses),
+                         [("verified", self.staff), ("invalid", ""), ("invalid", self.staff)])
+        self.assertEqual(self.check(people[:1], published=addresses, size=20), [("invalid", "")])
+
+    def test_no_longer_eligible_primary_contact_moves_note_out_of_ready(self):
+        company = {"slug": "acme", "website": self.site, "status": "ready",
+                   "contacts": [{"email": "team@example.org", "email_source": self.staff}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            with (patch.object(build, "ROOT", Path(tmp) / ".internzero"),
+                  patch.object(build, "load", return_value=[company]),
+                  patch.object(build, "save") as save,
+                  patch.object(sys, "argv", ["verify.py"]), contextlib.redirect_stdout(io.StringIO())):
+                verify.main()
+            save.assert_called_once_with(company)
+        self.assertEqual(company["status"], "research")
