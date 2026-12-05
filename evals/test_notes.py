@@ -72,6 +72,20 @@ class NoteFixtures(unittest.TestCase):
                     self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
                     self.assertEqual(evaluate({**case, "profile": f"- {fact}"}), [])
 
+    def test_proposed_ideas_can_use_hypotheticals_but_not_unbacked_actual_claims(self):
+        detail = "Orbit's CLI saves failing queries as fixtures."
+        ask = "Could we talk for 15 minutes this week?"
+        for idea in ("I could draft an example if I run into another timeout.",
+                     "If I run into a timeout, I would draft a reproduction.",
+                     "I'd build a short replay demo if I run into the same error."):
+            with self.subTest(idea=idea):
+                self.assertEqual(evaluate({"detail": detail, "subject": "Query fixtures",
+                                           "body": f"{detail} {idea} {ask}"}), [])
+        claimed = "If I run into a timeout, I could add a fixture because I maintain a parser."
+        self.assertEqual(evaluate({"detail": detail, "subject": "Query fixtures",
+                                   "body": f"{detail} {claimed} {ask}"}),
+                         ["claim without company or profile evidence"])
+
     def test_twenty_bad_notes_fail_for_the_expected_reasons(self):
         cases = json.loads((FIXTURES / "bad.json").read_text())
         self.assertEqual(len(cases), 20)

@@ -27,7 +27,9 @@ CALL_ASK = re.compile(
     r"|(?:do you have|would you have|are you free for) (?:a )?15[- ]minute (?:call|chat)"
     r"|(?:do you have|would you have) 15 minutes (?:to talk|for a call)) this week\?", re.I,
 )
-IDEA = re.compile(r"^(?:i could |i would start by |i'd start by |one idea is to )", re.I)
+CONDITION = r"(?:if|unless|assuming|supposing|in case)"
+IDEA = re.compile(rf"^(?:{CONDITION}\b[^,;]+[,;] )?(?:i could |i would |i'd |one idea is to )")
+FACT_BOUNDARY = re.compile(r"[.!?;,:]|\b(?:because|since|then|but|given that)\b")
 STUDENT_CLAIM = re.compile(
     r"\b(?:i (?:(?:also|already|currently|now|previously|still) )?"
     r"(?:am|build|built|contribute|contributed|create|created|develop|developed|graduate|graduated|have|"
@@ -42,6 +44,14 @@ WORD = re.compile(r"[\w]+(?:'[\w]+)?")
 
 def normalized(text):
     return " ".join(text.replace("’", "'").casefold().split())
+
+
+def has_student_claim(text):
+    for match in STUDENT_CLAIM.finditer(text):
+        leading_clause = FACT_BOUNDARY.split(text[:match.start()])[-1]
+        if not re.search(rf"\b{CONDITION}\b", leading_clause):
+            return True
+    return False
 
 
 def units(body):
@@ -145,7 +155,7 @@ def problems(record, profile, companies=()):
     facts = profile_facts(profile)
     company_details = {normalized(detail["text"]) for detail in email.get("company_details", [])
                        if detail.get("text") and detail.get("url") in record.get("sources", [])
-                       and public_url(detail["url"]) and not STUDENT_CLAIM.search(normalized(detail["text"]))}
+                       and public_url(detail["url"]) and not has_student_claim(normalized(detail["text"]))}
     if not opener or normalized(opener) not in company_details:
         errors.append("opening needs a sourced company detail")
 
@@ -156,9 +166,9 @@ def problems(record, profile, companies=()):
         errors.append("ask must be for a 15-minute call this week")
 
     backed = company_details | facts
-    if ((STUDENT_CLAIM.search(normalized(subject)) and normalized(subject) not in facts)
+    if ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
             or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
-                   and not (IDEA.match(normalized(piece)) and not STUDENT_CLAIM.search(normalized(piece)))
+                   and not (IDEA.match(normalized(piece)) and not has_student_claim(normalized(piece)))
                    and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,") for piece in pieces[1:])):
         errors.append("claim without company or profile evidence")
 
