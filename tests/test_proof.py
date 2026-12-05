@@ -156,7 +156,7 @@ class ProofTest(unittest.TestCase):
                 record["email"]["body"] = record["email"]["body"].replace(url, newer_url)
                 self.assertIn("artifact link must be recorded as working", build.problems(record))
                 build.write_today([record])
-                self.assertNotIn("[ ] SENT orbit", build.workspace_path("today.md").read_text())
+                self.assertNotIn("[ ] SENT orbit", build.workspace_path("today.md").read_text(encoding="utf-8"))
                 self.assertTrue(build.apply_action(record, "SENT"))
                 self.assertEqual(request.call_count, 1)
                 record["sent_on"] = "2026-01-01"
