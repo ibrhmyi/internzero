@@ -276,7 +276,7 @@ def problems(record, profile, companies=()):
 
 
 def ready_candidate(record):
-    return dict(record, status="ready", ready_on=None, _modified=None)
+    return dict(record, status="ready", ready_on=dt.datetime.now(dt.timezone.utc).isoformat())
 
 
 def main():

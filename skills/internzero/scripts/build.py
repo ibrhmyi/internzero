@@ -314,11 +314,12 @@ def apply_action(c, kind, note="", *, companies=None):
         c["status"], c["rewrite_note"] = "rewrite", note
         note_feedback(f"Asked to rewrite {company}" + (f": {note}" if note else ""))
     elif kind == "READY" and c.get("status") in ("research", "rewrite"):
-        errors = problems(lint.ready_candidate(c), companies=companies)
+        candidate = lint.ready_candidate(c)
+        errors = problems(candidate, companies=companies)
         if errors:
             print(f"✗ {c['slug']}: " + "; ".join(errors))
             return False
-        c["status"], c["ready_on"] = "ready", dt.datetime.now(dt.timezone.utc).isoformat()
+        c["status"], c["ready_on"] = candidate["status"], candidate["ready_on"]
     elif kind == "SENT" and (c.get("status") == "ready" or c.get("ready_before")):
         errors = problems(dict(c, status="ready"), companies=companies)
         if errors:

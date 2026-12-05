@@ -400,6 +400,43 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
         self.assertEqual(build.next_contact(company)["name"], "Casey Test")
 
+    def test_mark_ready_and_rebuild_agree_on_replacement_intro_after_bounce(self):
+        company, recent = (self.record(slug) for slug in ("acme", "recent"))
+        company["_path"].parent.mkdir(parents=True)
+        intro = "I'm a CS student looking for a summer internship."
+        alternate = "I study CS and hope to intern this summer."
+        (self.root / "profile.md").write_text(f"- {intro}\n- {alternate}\n", encoding="utf-8")
+        company.update(status="sent", ready_on=days_ago(4), sent_on=days_ago(3))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        company["contacts"][0].update(name="Casey Test", email="casey@example.org", deliverability="verified",
+                                      bounced=False)
+        recent.update(status="sent", ready_on=days_ago(2), sent_on=days_ago(1))
+        for record in (company, recent):
+            email = record["email"]
+            opener = email["company_details"][0]["text"]
+            email["body"] = f"{opener}\n{intro}\nCould we talk for 15 minutes this week?"
+            email["founder_review"] = build.review_record(email, "yes")
+            build.save(record)
+
+        argv = ["build.py", "mark", "acme", "READY"]
+        queue = self.root / "today.md"
+        with (patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out,
+              self.assertRaises(SystemExit) as failure):
+            build.main()
+        self.assertEqual(failure.exception.code, 1)
+        self.assertIn("note too similar to another note", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "research")
+        self.assertNotIn("- [ ] SENT acme", queue.read_text(encoding="utf-8"))
+
+        email = company["email"]
+        email["body"] = email["body"].replace(intro, alternate)
+        email["founder_review"] = build.review_record(email, "yes")
+        build.save(company)
+        for args in (argv, ["build.py"]):
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
+                build.main()
+            self.assertIn("- [ ] SENT acme", queue.read_text(encoding="utf-8"))
+
     def test_undo_bounce_preserves_new_backup_verification(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
