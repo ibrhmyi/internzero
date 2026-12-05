@@ -83,17 +83,32 @@ class DoctorTests(unittest.TestCase):
         self.assertIn(f"Remove GOOGLE_API_KEY (line 1) from {path}", self.check(project=other))
         self.assertEqual(self.check(), "")
 
-    def test_config_symlinks_and_nonregular_files_are_ignored(self):
-        real = self.write(self.home, "elsewhere.env", "GEMINI_API_KEY=sentinel-secret")
-        link = self.home / ".gemini/.env"
-        link.parent.mkdir()
-        link.symlink_to(real)
+    def test_nonregular_config_files_are_ignored(self):
         other = self.project / ".gemini/.env"
         other.mkdir(parents=True)
         self.assertEqual(self.check(), "")
         if hasattr(os, "mkfifo"):
             other.rmdir()
             os.mkfifo(other)
+            self.assertEqual(self.check(), "")
+
+    def test_symlinked_settings_file_is_detected(self):
+        real = self.write(self.home, "dotfiles/settings.json", '{"apiKeyHelper":"sentinel-secret"}')
+        link = self.home / ".claude/settings.json"
+        link.parent.mkdir()
+        link.symlink_to(real)
+        output = self.check()
+        self.assertIn(f"Remove apiKeyHelper from {link}", output)
+        self.assertNotIn("sentinel-secret", output)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "Requires named pipes")
+    def test_symlink_to_fifo_is_not_opened(self):
+        link = self.project / ".gemini/.env"
+        link.parent.mkdir(parents=True)
+        target = self.project / "pipe"
+        os.mkfifo(target)
+        link.symlink_to(target)
+        with patch.object(doctor.os, "open", side_effect=AssertionError("opened a FIFO")):
             self.assertEqual(self.check(), "")
 
     def test_config_read_is_capped_at_64_kib(self):

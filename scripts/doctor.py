@@ -13,10 +13,10 @@ MAX_CONFIG_BYTES = 64 * 1024
 
 def read_config(path):
     try:
-        before = path.lstat()
+        before = path.stat()
         if not stat.S_ISREG(before.st_mode):
             return ""
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
         with os.fdopen(os.open(path, flags), "rb") as file:
             opened = os.fstat(file.fileno())
             if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
