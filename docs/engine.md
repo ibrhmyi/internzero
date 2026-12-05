@@ -27,7 +27,8 @@ They use Python 3.10 or newer and no packages.
 - `python3 scripts/lint.py <slug>` checks a draft without changing it, even in research or rewrite.
   After a separate founder's-eye review and the student's opener rewrite, use
   `python3 scripts/build.py mark <slug> READY` rather than editing the status by hand. The same
-  gate runs before a ready note enters the queue or a first contact is recorded.
+  gate runs before a ready note enters the queue. If the student reports a send for a ready
+  note that now fails lint, the build records the send with a warning.
 
 Keep company JSON files in `~/.internzero/companies/`. The optional `~/.internzero/config.json`
 can set `role_keywords`, discovery filters, and a `daily_limit` up to ten. Never make the
@@ -45,3 +46,24 @@ the student and agent still check that pages actually support the claims and art
 For similarity it rejects a shared ten-word run anywhere in the saved notes, or a matching
 four-word opener or three-word subject pattern (normalizing the company name) in the three preceding notes.
 Recency uses the ready timestamp, falling back to the record's modification time for older notes.
+
+## Local ledger
+
+- `python3 scripts/ledger.py` summarizes all retained records as JSON; use `--card` to print an
+  aggregate Markdown funnel with definitions. The script does not upload or write an export.
+  Keep the numbers private unless you choose to share them.
+- Record student-reported calls that took place, interviews, online assessments or offers with
+  `python3 scripts/build.py mark <slug> CALL` (or `INTERVIEW`, `OA`, `OFFER`). These marks require
+  a recorded first note. They don't imply that any earlier stage happened. The funnel counts
+  distinct companies in each of these stages, including one combined interview/OA per company.
+  Save screened companies if they should count; a discovery result alone isn't a screened record.
+- The email-rate denominator includes every reported first note and follow-up, even bounced
+  mail. One thread can contribute at most one human reply. The person rate deduplicates the
+  recorded name within a company; threads with no recorded name are excluded from that rate and
+  counted separately. Automatic responses count separately even when a human responds later.
+  Time to reply is the median calendar days between first-send and first-human-reply recording;
+  report events promptly, since delayed recording can skew it.
+- A first note snapshots its signal type, recipient name and `email.proof_rung` (1 by default).
+  Follow-ups inherit their first note's grouping. Old records contribute only the outcomes still
+  present in their saved state; historical attribution is unlabeled rather than guessed from
+  current contact or draft data. A rate or median with no denominator is shown as `null`.

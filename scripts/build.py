@@ -3,7 +3,7 @@
 
   python3 scripts/build.py --check
   python3 scripts/build.py
-  python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|UNDO>
+  python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
@@ -153,6 +153,37 @@ def note_feedback(line):
     path.write_text(text + f"- {dt.date.today().isoformat()}: {line}\n")
 
 
+def legacy_events(c):
+    events = []
+    if c.get("sent_on"):
+        events.append({"kind": "SENT", "date": c["sent_on"]})
+        events.extend({"kind": "FOLLOWUP", "date": date} for date in c.get("followups_sent", []))
+        if c.get("status") == "auto_replied" or (c.get("_undo") or {}).get("status") == "auto_replied":
+            events.append({"kind": "AUTO_REPLIED"})
+        if c.get("replied_on"):
+            events.append({"kind": "REPLIED", "date": c["replied_on"]})
+    if c.get("status") == "skipped" or c.get("skip_reason") is not None:
+        events.append({"kind": "SKIP"})
+    return events
+
+
+LEDGER_MARKS = ("SENT", "FOLLOWUP", "REPLIED", "AUTO_REPLIED", "SKIP", "CALL", "INTERVIEW", "OA", "OFFER")
+MILESTONES = ("CALL", "INTERVIEW", "OA", "OFFER")
+
+
+def send_event(c, kind, today, history):
+    primary = (c.get("contacts") or [{}])[0]
+    if kind == "FOLLOWUP":
+        first = next(event for event in reversed(history) if event["kind"] == "SENT")
+        attribution = {key: first.get(key) for key in ("person", "signal", "proof_rung")}
+    else:
+        rung = (c.get("email") or {}).get("proof_rung", 1)
+        attribution = {"person": " ".join((primary.get("name") or "").casefold().split()) or None,
+                       "signal": (c.get("signal") or {}).get("type"),
+                       "proof_rung": rung if type(rung) is int and rung in (1, 2, 3) else None}
+    return {"kind": kind, "date": today, **attribution}
+
+
 def apply_action(c, kind, note="", *, companies=None):
     """Record an action the student already took; never deliver a note."""
     if companies is None and kind in ("READY", "SENT", "UNDO"):
@@ -174,6 +205,12 @@ def apply_action(c, kind, note="", *, companies=None):
             for field, value in previous.items():
                 if field == "contacts":
                     continue
+                if field == "ledger_length":
+                    if value is None:
+                        c.pop("ledger_events", None)
+                    else:
+                        del c["ledger_events"][value:]
+                    continue
                 if value is None:
                     c.pop(field, None)
                 else:
@@ -193,6 +230,7 @@ def apply_action(c, kind, note="", *, companies=None):
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
     company = c.get("company") or c.get("slug")
+    history = c["ledger_events"] if "ledger_events" in c else legacy_events(c)
     if kind == "SKIP" and c.get("status") in ("ready", "research", "rewrite"):
         c["status"], c["skip_reason"] = "skipped", note
         note_feedback(f"Skipped {company}" + (f": {note}" if note else ""))
@@ -224,9 +262,20 @@ def apply_action(c, kind, note="", *, companies=None):
         c["status"], c["replied_on"] = "replied", today
     elif kind == "CLOSE" and c.get("status") != "closed":
         c["status"] = "closed"
+    elif kind in MILESTONES and any(event["kind"] == "SENT" for event in history):
+        if any(event["kind"] == kind for event in history):
+            return False
     else:
         return False
     c["_undo"] = {field: value for field, value in previous.items() if value != c.get(field)}
+    if kind in LEDGER_MARKS:
+        c["_undo"]["ledger_length"] = len(history) if "ledger_events" in c else None
+        event = (send_event(c, kind, today, history) if kind in ("SENT", "FOLLOWUP")
+                 else {"kind": kind, "date": today})
+        c.setdefault("ledger_events", history).append(event)
+    elif kind == "CLOSE" and history and "ledger_events" not in c:
+        c["_undo"]["ledger_length"] = None
+        c["ledger_events"] = history
     save(c)
     return True
 
