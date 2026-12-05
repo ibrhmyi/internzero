@@ -9,16 +9,18 @@ Work only from a message the student pastes or reports. Do not open or monitor t
 Classify before recording anything. Honor opt-outs permanently; for a bounce, use
 `founder-email` to invalidate the address before considering another contact.
 
-Classify what the person actually said and offer one next step:
+Classify what the person actually said. For a confirmed human response, pick exactly one
+next step and return one plain-text draft. Don't give multiple options or stack asks:
 
 - **Automatic or out of office:** record `python3 scripts/build.py mark <slug> AUTO_REPLIED`.
   This stops follow-ups without counting a human response. Do not mark `REPLIED` or draft a
   response to the notice.
-- **Interested:** propose a specific 15-minute time with a time zone and one alternative if useful.
-- **Not the right person or open to an intro:** draft an ask for an internal introduction to the
-  engineering lead, with a one-line summary that makes the introduction easy.
-- **No or not now:** offer a gracious close; when welcome, ask who else might be a better fit.
-  If they asked for no further contact, close without drafting anything else.
+- **Interested and able to help directly:** propose one specific 15-minute slot, including the
+  day, date, time and time zone. If the student's availability is missing, ask for it first.
+- **Not the right person or open to an intro:** ask, “Would you pass this along to the engineering
+  lead?” Include one line of relevant, confirmed student work that can go with the request.
+- **No or not now:** thank them and ask, “Who else would you suggest I talk to?” If they
+  asked for no further contact, honor the opt-out without a draft.
 - **Unclear:** if you cannot tell whether a human wrote it, ask the student before recording it.
 
 Only for a confirmed human response, record it with `python3 scripts/build.py mark <slug> REPLIED`;
@@ -28,7 +30,8 @@ known, pass it as the last argument to either outcome mark, for example
 the current contact. Don't guess an address. If a known address doesn't match an earlier
 recipient, the response is recorded against the most recent outreach.
 
-Use the student's availability and claims from `profile.md`. Return plain text for their
-review, not a delivered message.
+Use the student's availability and claims from `profile.md`. A clear opt-out overrides the
+other categories. A bounce or automatic notice gets no draft; clarify rather than guess
+when a pasted excerpt doesn't give enough context. The draft is for the student's review only.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

@@ -42,6 +42,9 @@ STUDENT_CLAIM = re.compile(
     rf"study|studied|was|work|worked|write|wrote)|i'd {ADVERBS}{PARTICIPLE}|i'm|i've|"
     r"my (?:work|project|tool|graduation))\b"
 )
+ARTIFACT_CLAIM = re.compile(rf"\b(?:i {ADVERBS}(?:built|created|developed|implemented|made|shipped|wrote)"
+                            rf"|(?:i'd|i've|i have) {ADVERBS}"
+                            r"(?:built|created|developed|implemented|made|shipped|written))\b")
 LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}(?:/[^\s<>]*)?(?![\w.]))", re.I)
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)
@@ -123,6 +126,44 @@ def unique_note(record, others):
     return True
 
 
+def note_links(text):
+    links = [match.group().rstrip(".,;!?)]") for match in LINK.finditer(text)]
+    return [link if "://" in link else "https://" + link for link in links]
+
+
+def artifact_url_allowed(url, rung):
+    if not isinstance(url, str) or not public_url(url):
+        return False
+    parts = urllib.parse.urlsplit(url)
+    if any(k.lower().startswith("utm_") or k.lower() in ("gclid", "fbclid")
+           for k, _ in urllib.parse.parse_qsl(parts.query)):
+        return False
+    return rung != 3 or bool(re.search(r"/(?:issues|pull|pulls|merge_requests)/[0-9]+/?$", parts.path))
+
+
+def proof_problems(proof, text, sources=(), *, check_claim=True):
+    links = note_links(text)
+    rung = proof.get("proof_rung", 1)
+    if type(rung) is not int or rung not in (1, 2, 3):
+        return ["proof rung must be 1, 2 or 3"]
+    if len(links) > 1:
+        return ["note has more than one link"]
+    if links and not artifact_url_allowed(links[0], 2):
+        return ["note link must be public and untracked"]
+    url = proof.get("artifact_url")
+    if rung == 1 and (url or any(link not in sources for link in links)
+                      or (check_claim and ARTIFACT_CLAIM.search(normalized(text)))):
+        return ["artifact mentions need proof rung 2 or 3 and a checked link"]
+    if rung in (2, 3):
+        if not url or links != [url] or not artifact_url_allowed(url, rung):
+            return ["proof needs a matching public, untracked artifact link" +
+                    (" to an issue or PR" if rung == 3 else "")]
+        result = proof.get("artifact_check") or {}
+        if result.get("url") != url or result.get("working") is not True:
+            return ["artifact link must be recorded as working"]
+    return []
+
+
 def problems(record, profile, companies=()):
     email = record.get("email") or {}
     subject, body = (email.get(key, "").strip() for key in ("subject", "body"))
@@ -144,16 +185,6 @@ def problems(record, profile, companies=()):
         errors.append("banned phrasing: " + ", ".join(hits))
     if "\n" in subject or MARKUP.search(subject) or MARKUP.search(body):
         errors.append("note must be plain text")
-    links = [match.group().rstrip(".,;!?)]") for match in LINK.finditer(subject + "\n" + body)]
-    if len(links) > 1:
-        errors.append("note has more than one link")
-    for link in links:
-        address = link if "://" in link else "https://" + link
-        if not public_url(address) or any(k.lower().startswith("utm_") or k.lower() in ("gclid", "fbclid")
-                                          for k, _ in urllib.parse.parse_qsl(urllib.parse.urlsplit(address).query)):
-            errors.append("note link must be public and untracked")
-            break
-
     facts = profile_facts(profile)
     company_details = {normalized(detail["text"]) for detail in email.get("company_details", [])
                        if detail.get("text") and detail.get("url") in record.get("sources", [])
@@ -168,11 +199,15 @@ def problems(record, profile, companies=()):
         errors.append("ask must be for a 15-minute call this week")
 
     backed = company_details | facts
-    if ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
-            or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
-                   and not (IDEA.match(normalized(piece)) and not has_student_claim(normalized(piece)))
-                   and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,") for piece in pieces[1:])):
+    unsupported_claim = ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
+                         or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
+                                and not (IDEA.match(normalized(piece)) and not has_student_claim(normalized(piece)))
+                                and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,")
+                                for piece in pieces[1:]))
+    if unsupported_claim:
         errors.append("claim without company or profile evidence")
+    errors.extend(proof_problems(email, subject + "\n" + body, record.get("sources", []),
+                                 check_claim=not unsupported_claim))
 
     others = [c for c in companies if c.get("slug") != record.get("slug")
               and (c.get("email") or {}).get("body") and (c.get("email") or {}).get("subject")]

@@ -24,12 +24,15 @@ class LedgerTest(unittest.TestCase):
         path = build.workspace_path("companies/orbit.json")
         path.parent.mkdir(parents=True)
         source = "https://example.org/product"
+        artifact = "https://example.org/diagnostics"
         detail = "Orbit exports diagnostics as text."
         company = {"_path": path, "slug": "orbit", "company": "Orbit", "website": source, "hq": "SF",
                    "stage": "seed", "sources": [source], "status": "ready", "signal": {"type": "launch"},
                    "contacts": [self.contact()],
-                   "email": {"subject": "Exported diagnostics", "body": f"{detail} Could we talk for 15 minutes this week?",
-                             "proof_rung": 2, "company_details": [{"text": detail, "url": source}]}}
+                   "email": {"subject": "Exported diagnostics", "body": f"{detail} {artifact}\nCould we talk for 15 minutes this week?",
+                             "proof_rung": 2, "artifact_url": artifact,
+                             "artifact_check": {"url": artifact, "working": True},
+                             "company_details": [{"text": detail, "url": source}]}}
         build.save(company)
         return company
 
@@ -144,13 +147,17 @@ class LedgerTest(unittest.TestCase):
             path = build.workspace_path("companies/orbit.json")
             path.parent.mkdir(parents=True)
             source = "https://example.org/product"
+            artifact = "https://example.org/diagnostics"
             detail = "Orbit exports diagnostics as text."
             company = {"_path": path, "slug": "orbit", "company": "Orbit", "website": source, "hq": "SF",
                        "stage": "seed", "sources": [source], "status": "ready", "signal": {"type": "launch"},
                        "contacts": [{"name": "Riley Test", "email": "riley@example.org", "deliverability": "verified",
                                      "deliverability_source": source}],
-                       "email": {"subject": "Exported diagnostics", "body": f"{detail} Could we talk for 15 minutes this week?",
-                                 "proof_rung": 2, "company_details": [{"text": detail, "url": source}]}}
+                       "email": {"subject": "Exported diagnostics",
+                                 "body": f"{detail} {artifact}\nCould we talk for 15 minutes this week?",
+                                 "proof_rung": 2, "artifact_url": artifact,
+                                 "artifact_check": {"url": artifact, "working": True},
+                                 "company_details": [{"text": detail, "url": source}]}}
             build.save(company)
             self.assertFalse(build.apply_action(company, "CALL"))
             self.assertTrue(build.apply_action(company, "SENT"))
@@ -161,6 +168,9 @@ class LedgerTest(unittest.TestCase):
             company["contacts"][0].update(name="Casey Test", email="casey@example.org", deliverability="verified")
             company.update(status="ready", signal={"type": "funding"})
             del company["email"]["proof_rung"]
+            del company["email"]["artifact_url"]
+            del company["email"]["artifact_check"]
+            company["email"]["body"] = f"{detail} Could we talk for 15 minutes this week?"
             self.assertTrue(build.apply_action(company, "SENT"))
             self.assertTrue(build.apply_action(company, "AUTO_REPLIED"))
             self.assertTrue(build.apply_action(company, "REPLIED"))

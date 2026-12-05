@@ -8,16 +8,18 @@ description: Use to "check a warm path", "read Connections.csv" or "draft a warm
 Ask, "Who do you know there?" Use only the student's own LinkedIn export that they give you
 locally. Never log in, fetch a profile, or request the export on their behalf.
 
-Read `Connections.csv` by column header, not position. Older exports may include company and
-position alongside name, profile URL and connection date. The shorter format has only name,
-profile URL and date; don't infer a company or title from those fields. Match normalized names
-against the sourced founder and team names. Treat common names and mismatches as uncertain and
-ask the student to confirm instead of relying on a guessed match. Keep the export and derived
-matches local; do not retain a copy of the export in a checkout.
+Ask the student to place their export at `~/.internzero/Connections.csv`. Run
+`python3 scripts/connections.py <slug>` to compare the saved contacts by name; pass any other
+sourced founder or team names as additional quoted arguments. The script accepts the full
+and short CSV formats and never opens profile URLs. The shorter format has no company or title;
+don't infer them. Treat every match as a candidate until the student confirms it, especially
+when names are common or the company in an older export differs. Keep the export and matches
+local; do not retain a copy in a checkout.
 
 If there is a confirmed connection, ask whether the student wants to use it. Prepare a two-line
 blurb the connection could share: one line introducing the student and their relevant work, one
-line with the specific low-pressure ask. Use only confirmed profile facts. If there's no
+line with the specific low-pressure ask. Return exactly two lines of draft text, not a message
+for delivery. Use only confirmed profile facts. If there's no
 match, say so and hand back to the main skill.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

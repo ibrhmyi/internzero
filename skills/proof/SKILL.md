@@ -16,8 +16,15 @@ non-critical, respectful and owned by the student. Don't frame work as fixing a 
 - **Rung 3:** An existing issue or PR in the company's public repo from the student's work.
   If it doesn't exist, prepare a private draft only; never create or publish it for them.
 
-Check any artifact link before placing it in a note. Don't present agent-built work as theirs
-without their review. Return the rung, source URL, idea or artifact link. Keep the rung with
-the draft for later recording if the student reports first contact.
+For rung 1, keep the draft an idea with no artifact link. For rung 2 or 3, save the selected
+integer as `email.proof_rung` and the exact URL as `email.artifact_url` in the local company
+record. Confirm that the student owns the work and that a rung 3 issue or PR is in the
+company's public repository. Run `python3 scripts/proof.py <slug>`. Include the artifact
+only if the command records its link as working. Recheck a changed URL; if it does not
+work, omit the artifact and use rung 1 instead. A check confirms that the link works,
+not who owns the work. Don't present agent-built work as the student's without their review.
+
+For an artifact in a follow-up, save the same fields under `followup_proof["1"]` or
+`followup_proof["2"]` and run the same command with `--followup 1` or `--followup 2`.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

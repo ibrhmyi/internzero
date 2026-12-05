@@ -188,6 +188,30 @@ class SkillEval(unittest.TestCase):
         self.assertLess(auto.end(), dispatch.start())
         self.assertIn("including an automatic or\nout-of-office notice", metadata(SKILLS / "write-note" / "SKILL.md")[1])
 
+    def test_proof_requires_the_explicit_saved_artifact_check_before_a_draft_uses_it(self):
+        proof = metadata(SKILLS / "proof" / "SKILL.md")[1]
+        note = metadata(SKILLS / "write-note" / "SKILL.md")[1]
+        for rung in (1, 2, 3):
+            self.assertIn(f"**Rung {rung}", proof)
+        self.assertIn("`python3 scripts/proof.py <slug>`", proof)
+        self.assertIn("only if the command records its link as working", proof)
+        self.assertIn("Lint only reads the saved check", note)
+
+    def test_warm_paths_runs_the_offline_matcher_and_offers_a_two_line_draft_after_confirmation(self):
+        warm = metadata(SKILLS / "warm-paths" / "SKILL.md")[1]
+        for detail in ("Who do you know there?", "~/.internzero/Connections.csv",
+                       "python3 scripts/connections.py <slug>", "never opens profile URLs",
+                       "until the student confirms it", "exactly two lines of draft text"):
+            self.assertIn(detail, warm)
+
+    def test_reply_coach_has_one_draft_route_per_human_outcome_and_no_opt_out_draft(self):
+        reply = metadata(SKILLS / "replies" / "SKILL.md")[1]
+        self.assertIn("pick exactly one", reply)
+        self.assertRegex(reply, r"\*\*Interested[^*]+\*\* propose one specific 15-minute slot")
+        self.assertRegex(reply, r"(?s)\*\*Not the right person[^*]+\*\* ask, “Would you pass this along to the engineering\s+lead\?”")
+        self.assertIn("Who else would you suggest I talk to?", reply)
+        self.assertIn("honor the opt-out without a draft", reply)
+
     def test_grep_finds_no_mail_probing(self):
         result = subprocess.run(
             ["grep", "-rInEi", "--include=*.py", "--include=SKILL.md", MAIL_PROBING, "scripts", "skills"],

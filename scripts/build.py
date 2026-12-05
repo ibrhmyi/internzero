@@ -84,8 +84,13 @@ def problems(c, *, companies=()):
         errs.append("placeholder text left in")
     if c.get("status") == "sent":
         first_pending = len(c.get("followups_sent", []))
-        if any(PLACEHOLDER.search(text) for text in c.get("followups", [])[first_pending:len(FOLLOWUP_DAYS)]):
+        pending = c.get("followups", [])[first_pending:len(FOLLOWUP_DAYS)]
+        if any(PLACEHOLDER.search(text) for text in pending):
             errs.append("placeholder text left in pending follow-up")
+        for number, text in enumerate(pending, first_pending + 1):
+            proof = c.get("followup_proof", {}).get(str(number), {})
+            errs.extend(f"follow-up {number}: {error}"
+                        for error in lint.proof_problems(proof, text, c.get("sources", [])))
     if c.get("status") == "ready":
         profile = workspace_path("profile.md")
         errs.extend(lint.problems(c, profile.read_text() if profile.exists() else "", companies))
@@ -204,6 +209,9 @@ def send_event(c, kind, today, history):
     if kind == "FOLLOWUP":
         first = next(event for event in reversed(history) if event["kind"] == "SENT")
         attribution = {key: first.get(key) for key in ("address", "person", "signal", "proof_rung")}
+        number = len(c["followups_sent"])
+        rung = c.get("followup_proof", {}).get(str(number), {}).get("proof_rung", attribution["proof_rung"])
+        attribution["proof_rung"] = rung if type(rung) is int and rung in (1, 2, 3) else 1
     else:
         rung = (c.get("email") or {}).get("proof_rung", 1)
         address = primary_address(c)
@@ -211,7 +219,7 @@ def send_event(c, kind, today, history):
         attribution = {"address": address or None,
                        "person": name if name and not is_team_address(address) else None,
                        "signal": (c.get("signal") or {}).get("type"),
-                       "proof_rung": rung if type(rung) is int and rung in (1, 2, 3) else None}
+                       "proof_rung": rung if type(rung) is int and rung in (1, 2, 3) else 1}
     return {"kind": kind, "date": today, **attribution}
 
 
