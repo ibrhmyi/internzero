@@ -42,3 +42,13 @@ class PrivacyCheckTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("'fixture.md': non-reserved email address", result.stderr)
                 self.assertNotIn(address, result.stderr)
+
+    def test_rejects_unicode_domain(self):
+        self.fixture.write_text("student@" + "café.dev", encoding="utf-8")
+        self.git("add", "fixture.md")
+        self.assertEqual(self.scan().returncode, 1)
+
+    def test_accepts_unicode_subdomain_of_reserved_domain(self):
+        self.fixture.write_text("student@" + "café.example.org", encoding="utf-8")
+        self.git("add", "fixture.md")
+        self.assertEqual(self.scan().returncode, 0)

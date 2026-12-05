@@ -6,12 +6,12 @@ import sys
 
 
 EMAIL = re.compile(
-    rb"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
-    rb"((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+|localhost)"
-    rb"(?![a-z0-9_-]|\.[a-z0-9_.-])",
+    r"[\w.!#$%&'*+/=?^`{|}~-]+@"
+    r"((?:[^\W_](?:[^\W_]|-)*\.)+[\w-]+|localhost)"
+    r"(?![\w-]|\.[\w.-])",
     re.IGNORECASE,
 )
-RESERVED = (b"example.com", b"example.net", b"example.org", b"example", b"invalid", b"test", b"localhost")
+RESERVED = ("example.com", "example.net", "example.org", "example", "invalid", "test", "localhost")
 
 
 def git(*args):
@@ -19,9 +19,9 @@ def git(*args):
 
 
 def has_non_reserved_email(data):
-    for match in EMAIL.finditer(data):
-        domain = match[1].lower()
-        if not any(domain == suffix or domain.endswith(b"." + suffix) for suffix in RESERVED):
+    for match in EMAIL.finditer(data.decode("utf-8", errors="replace")):
+        domain = match[1].casefold()
+        if not any(domain == suffix or domain.endswith("." + suffix) for suffix in RESERVED):
             return True
     return False
 
@@ -43,7 +43,7 @@ def main():
             continue
         contents = git("cat-file", "blob", blob.decode("ascii"))
         if has_non_reserved_email(path) or has_non_reserved_email(contents):
-            label = os.fsdecode(EMAIL.sub(b"[address redacted]", path))
+            label = EMAIL.sub("[address redacted]", os.fsdecode(path))
             print(f"{label!r}: non-reserved email address (redacted)", file=sys.stderr)
             rejected += 1
     if rejected:
