@@ -268,6 +268,13 @@ class WorkspaceTest(unittest.TestCase):
 
 
 class SignalsTest(unittest.TestCase):
+    def test_extracts_each_recipient_from_a_multi_address_mailto(self):
+        body = '<a href="mailto:riley%2btag@example.org,casey@example.net?subject=Hello">Contact</a>'
+        with patch.object(signals, "get", return_value=body):
+            self.assertEqual(signals.page_emails("https://example.org"), [
+                "casey@example.net", "riley+tag@example.org",
+            ])
+
     def test_mailto_plus_is_decoded_without_an_encoded_duplicate(self):
         body = '<a href="mailto:riley%2btag@example.org">Contact us</a>'
         with patch.object(signals, "get", return_value=body):
