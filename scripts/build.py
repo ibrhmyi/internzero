@@ -56,6 +56,7 @@ BANNED = ["hope this finds you", "i'm passionate", "i am passionate", "i came ac
           "dream company", "huge fan"]
 SIGNAL_RANK = {"role": 0, "launch": 1, "funding": 2}
 FUNDING_OPENER = re.compile(r"\b(?:congrats|congratulations)\b.*\b(?:round|funding|raising|raise|series|seed)\b", re.I)
+PLACEHOLDER = re.compile(r"TODO|TBD|lorem|\[\[")
 
 
 def signal_rank(signal):
@@ -80,8 +81,12 @@ def problems(c, *, recover_note=False):
     ignored = {"_path"}
     if recover_note or c.get("status") != "ready":
         ignored.update(("email", "followups"))
-    if re.search(r"TODO|TBD|lorem|\[\[", json.dumps({k: v for k, v in c.items() if k not in ignored})):
+    if PLACEHOLDER.search(json.dumps({k: v for k, v in c.items() if k not in ignored})):
         errs.append("placeholder text left in")
+    if c.get("status") == "sent":
+        first_pending = len(c.get("followups_sent", []))
+        if any(PLACEHOLDER.search(text) for text in c.get("followups", [])[first_pending:len(FOLLOWUP_DAYS)]):
+            errs.append("placeholder text left in pending follow-up")
     if c.get("status") == "ready" and not recover_note:
         email = c.get("email") or {}
         subject, body = email.get("subject", "").strip(), email.get("body", "").strip()

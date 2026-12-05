@@ -315,6 +315,24 @@ class WorkspaceTest(unittest.TestCase):
         self.assertTrue(build.apply_action(company, "REPLIED"))
         self.assertIsNone(build.followup_due(company))
 
+    def test_pending_followup_placeholders_block_queue_but_past_drafts_do_not(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10), followups=["TODO: draft text", "A new fixture idea."])
+        build.save(company)
+        queue = self.root / "today.md"
+        queue.write_text("previous queue\n")
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(SystemExit):
+                build.main()
+        self.assertIn("placeholder text left in pending follow-up", out.getvalue())
+        self.assertEqual(queue.read_text(), "previous queue\n")
+        company["followups_sent"] = [days_ago(6)]
+        self.assertEqual(build.problems(company), [])
+        company["status"] = "replied"
+        company["followups"][1] = "TODO: second draft"
+        self.assertEqual(build.problems(company), [])
+
     def test_repeated_close_keeps_the_pre_closure_status_for_undo(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
