@@ -73,13 +73,16 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
-def problems(c):
+def problems(c, *, recover_note=False):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
-    if re.search(r"TODO|TBD|lorem|\[\[", json.dumps({k: v for k, v in c.items() if k != "_path"})):
+    ignored = {"_path"}
+    if recover_note or c.get("status") in ("rewrite", "skipped"):
+        ignored.update(("email", "followups"))
+    if re.search(r"TODO|TBD|lorem|\[\[", json.dumps({k: v for k, v in c.items() if k not in ignored})):
         errs.append("placeholder text left in")
-    if c.get("status") == "ready":
+    if c.get("status") == "ready" and not recover_note:
         email = c.get("email") or {}
         subject, body = email.get("subject", "").strip(), email.get("body", "").strip()
         if not subject or not body:
@@ -284,8 +287,9 @@ def stats(companies):
     return out
 
 
-def report_problems(companies):
-    bad = {c["_path"].name: problems(c) for c in companies}
+def report_problems(companies, *, recover_slug=None):
+    bad = {c["_path"].name: problems(c, recover_note=c.get("slug") == recover_slug and recover_slug is not None)
+           for c in companies}
     for name, errors in bad.items():
         if errors:
             print(f"✗ {name}: " + "; ".join(errors))
@@ -295,16 +299,16 @@ def report_problems(companies):
 def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
-        if report_problems(companies):
+        slug, kind = sys.argv[2], sys.argv[3].upper()
+        if report_problems(companies, recover_slug=slug if kind in ("REWRITE", "SKIP") else None):
             sys.exit(1)
         by = {c["slug"]: c for c in companies}
-        c = by.get(sys.argv[2])
+        c = by.get(slug)
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
         recorded = apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
-        kind = sys.argv[3].upper()
         ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
         if not ok:
             print(f"nothing to change ({c['company']} is {c.get('status', 'research')})")

@@ -208,6 +208,22 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertEqual(pipeline.read_text(), "existing pipeline\n")
                 self.assertEqual(queue.read_text(), "existing queue\n")
 
+    def test_mark_can_rewrite_or_skip_a_ready_note_that_fails_validation(self):
+        for kind, status in (("REWRITE", "rewrite"), ("SKIP", "skipped")):
+            with self.subTest(kind=kind):
+                company = self.record("acme", body="TODO " + "word " * 90)
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                build.save(company)
+                (self.root / "today.md").write_text("- [x] SENT acme\n")
+                self.assertIn("note exceeds 90 words", build.problems(company))
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", kind]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                saved = build.load()[0]
+                self.assertEqual(saved["status"], status)
+                self.assertNotIn("sent_on", saved)
+                self.assertEqual(build.problems(saved), [])
+
     def test_replacement_contact_has_its_own_followup_schedule(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
