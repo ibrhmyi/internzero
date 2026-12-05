@@ -866,6 +866,12 @@ class SignalsTest(unittest.TestCase):
                 "casey@example.net", "riley+tag@example.org",
             ])
 
+    def test_plain_text_addresses_keep_internal_apostrophes(self):
+        page = "<p>Contact 'riley.o'neil@example.org' or casey.o&#39;neil@example.net.</p>"
+        with patch.object(signals, "get", return_value=page):
+            self.assertEqual(signals.page_emails("https://example.org"),
+                             ["casey.o'neil@example.net", "riley.o'neil@example.org"])
+
     def test_mailto_plus_is_decoded_without_an_encoded_duplicate(self):
         body = '<a href="mailto:riley%2btag@example.org">Contact us</a>'
         with patch.object(signals, "get", return_value=body):

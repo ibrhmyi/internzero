@@ -165,9 +165,9 @@ def page_emails(url):
     mailto = re.compile(r"mailto:([^\"'?>\s<]+)", re.IGNORECASE)
     found.update(urllib.parse.unquote(address)
                  for recipients in mailto.findall(text) for address in recipients.split(","))
-    found |= set(re.findall(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}\b",
+    found |= set(re.findall(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}\b",
                             mailto.sub("", text)))
-    valid = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}")
+    valid = re.compile(r"[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}")
     junk = ("sentry", "wixpress", ".png", ".jpg", ".svg", ".webp", "@2x")
     clean = {e.strip().strip(".,;:)(<>[]'\"").lower() for e in found}
     return sorted(e for e in clean if valid.fullmatch(e) and not any(j in e for j in junk))
