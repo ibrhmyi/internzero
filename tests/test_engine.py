@@ -117,6 +117,18 @@ class WorkspaceTest(unittest.TestCase):
         with (self.root / "pipeline.csv").open() as f:
             self.assertEqual(next(csv.DictReader(f))["address_source"], "https://example.org")
 
+    def test_daily_cap_counts_first_time_sends_held_out_of_the_queue(self):
+        sent, ready = self.record("acme"), self.record("other")
+        sent["_path"].parent.mkdir(parents=True)
+        sent.update(status="sent", sent_on=days_ago(0), followups=["TODO: draft text"])
+        build.save(sent)
+        build.save(ready)
+        (self.root / "config.json").write_text('{"daily_limit": 1}')
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            build.main()
+        self.assertIn("acme.json: placeholder text left in pending follow-up", out.getvalue())
+        self.assertNotIn("- [ ] SENT other", (self.root / "today.md").read_text())
+
     def test_reported_bounce_invalidates_and_suggests_a_different_person(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
@@ -203,6 +215,26 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
         self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
 
+    def test_unmatched_tick_preserves_queue_and_avoids_replaying_followups(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10))
+        build.save(company)
+        queue = self.root / "today.md"
+        original = "- [x] FOLLOWUP acme\n- [x] SENT missing\n"
+        queue.write_text(original)
+        for args in ([], ["mark", "acme", "FOLLOWUP"]):
+            with patch.object(sys, "argv", ["build.py", *args]), contextlib.redirect_stdout(io.StringIO()) as out:
+                build.main()
+            self.assertIn("checked actions have no record for: missing", out.getvalue())
+            self.assertEqual(queue.read_text(), original)
+            self.assertNotIn("followups_sent", build.load()[0])
+        build.save(self.record("missing"))
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
+
     def test_invalid_record_is_omitted_without_blocking_other_records(self):
         good, bad = self.record("good"), self.record("bad")
         good["_path"].parent.mkdir(parents=True)
@@ -237,6 +269,20 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertEqual(saved["status"], status)
                 self.assertNotIn("sent_on", saved)
                 self.assertEqual(build.problems(saved), [])
+
+    def test_skip_and_rewrite_record_when_company_name_is_missing(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.pop("company")
+        for mark, status, feedback in (("REWRITE", "rewrite", "Asked to rewrite acme"), ("SKIP", "skipped", "Skipped acme")):
+            with self.subTest(mark=mark):
+                build.save(company)
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", mark]),
+                      contextlib.redirect_stdout(io.StringIO()) as out):
+                    build.main()
+                self.assertIn("missing company", out.getvalue())
+                self.assertEqual(build.load()[0]["status"], status)
+                self.assertIn(feedback, (self.root / "feedback.md").read_text())
 
     def test_close_with_placeholder_draft_passes_check_and_can_be_undone(self):
         for status in ("rewrite", "skipped"):

@@ -116,10 +116,9 @@ TICK = re.compile(r"^- \[[xX]\] (SENT|FOLLOWUP|REPLIED|CLOSE) ([a-z0-9-]+)")
 def apply_ticks(companies):
     f = workspace_path("today.md")
     if not f.exists():
-        return []
+        return [], []
     by_slug = {c["slug"]: c for c in companies if c.get("slug")}
-    done = []
-    seen = set()
+    ticks = []
     fence = 0
     for line in f.read_text().splitlines():
         line = line.strip()
@@ -134,10 +133,17 @@ def apply_ticks(companies):
         if fence:
             continue
         m = TICK.match(line)
-        if m and m.groups() not in seen and m.group(2) in by_slug and apply_action(by_slug[m.group(2)], m.group(1)):
-            seen.add(m.groups())
-            done.append(f"{m.group(1)} {m.group(2)}")
-    return done
+        if m:
+            ticks.append(m.groups())
+    unmatched = sorted({slug for _, slug in ticks if slug not in by_slug})
+    if unmatched:
+        print("Warning: today.md left unchanged; checked actions have no record for: " + ", ".join(unmatched))
+        return [], [f"{kind} {slug}" for kind, slug in ticks]
+    done = []
+    for kind, slug in dict.fromkeys(ticks):
+        if apply_action(by_slug[slug], kind):
+            done.append(f"{kind} {slug}")
+    return done, []
 
 
 def followup_due(c):
@@ -195,12 +201,13 @@ def apply_action(c, kind, note=""):
     previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
+    company = c.get("company") or c.get("slug")
     if kind == "SKIP" and c.get("status") in ("ready", "research", "rewrite"):
         c["status"], c["skip_reason"] = "skipped", note
-        note_feedback(f"Skipped {c['company']}" + (f": {note}" if note else ""))
+        note_feedback(f"Skipped {company}" + (f": {note}" if note else ""))
     elif kind == "REWRITE" and c.get("status") in ("ready", "research"):
         c["status"], c["rewrite_note"] = "rewrite", note
-        note_feedback(f"Asked to rewrite {c['company']}" + (f": {note}" if note else ""))
+        note_feedback(f"Asked to rewrite {company}" + (f": {note}" if note else ""))
     elif kind == "SENT" and c.get("status") == "ready" and not problems(c):
         c["status"], c["sent_on"] = "sent", today
         c.pop("followups_sent", None)
@@ -252,13 +259,14 @@ def block(text):
     return f"{fence}\n{text}\n{fence}"
 
 
-def write_today(companies):
-    ready = sorted([c for c in companies if c.get("status") == "ready" and not problems(c)], key=queue_order)
+def write_today(companies, *, valid=None):
+    eligible = valid if valid is not None else [c for c in companies if not problems(c)]
+    ready = sorted([c for c in eligible if c.get("status") == "ready"], key=queue_order)
     limit = max(0, min(10, int(config().get("daily_limit", 5))))
     today = dt.date.today().isoformat()
     recorded_today = sum(c.get("sent_on") == today for c in companies)
     ready = ready[:max(0, limit - recorded_today)]
-    due = [(c, *followup_due(c)) for c in sorted(companies, key=queue_order) if followup_due(c)]
+    due = [(c, *followup_due(c)) for c in sorted(eligible, key=queue_order) if followup_due(c)]
     n = lambda s: sum(1 for c in companies if c.get("status", "research") == s)
     contacted = sum(bool(c.get("sent_on")) for c in companies)
     L = [f"# internzero: {dt.date.today():%A %d %B %Y}", "",
@@ -289,7 +297,7 @@ def write_today(companies):
                      (f" · {sg['url']}" if sg.get("url") else ""))
         L += ["", f"**Subject:** {c['email']['subject']}", "", block(c["email"]["body"]), "",
               f"- [ ] SENT {c['slug']}", ""]
-    waiting = [c for c in companies if c.get("status") == "sent" and not followup_due(c)]
+    waiting = [c for c in eligible if c.get("status") == "sent" and not followup_due(c)]
     if waiting:
         L += ["## Waiting on reply", ""] + [f"- [ ] REPLIED {c['slug']}: {c['company']} (sent {c['sent_on']})" for c in waiting] + [""]
     workspace_path("today.md").write_text("\n".join(L))
@@ -328,10 +336,11 @@ def main():
         c = next((company for company in companies if company.get("slug") == slug), None)
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
-        recorded = apply_ticks(companies)
+        recorded, pending = apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
-        ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
+        action = f"{kind} {slug}"
+        ok = action not in recorded and action not in pending and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
         if not ok:
             print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
         else:
@@ -347,7 +356,8 @@ def main():
             print(msg)
         valid = valid_records(companies)
         write_pipeline(valid)
-        write_today(valid)
+        if not pending:
+            write_today(companies, valid=valid)
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "stats":
         print(json.dumps(stats(load()), indent=1))
@@ -357,13 +367,15 @@ def main():
         if len(valid_records(companies)) != len(companies):
             sys.exit(1)
         return
-    for d in apply_ticks(companies):
+    recorded, pending = apply_ticks(companies)
+    for d in recorded:
         print("recorded", d)
     workspace_path(".").mkdir(parents=True, exist_ok=True)
     valid = valid_records(companies)
     write_pipeline(valid)
-    write_today(valid)
-    print(f"{len(valid)} companies · today.md written")
+    if not pending:
+        write_today(companies, valid=valid)
+        print(f"{len(valid)} companies · today.md written")
 
 
 if __name__ == "__main__":
