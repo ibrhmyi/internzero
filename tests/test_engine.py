@@ -289,25 +289,38 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
         self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
 
-    def test_unmatched_tick_preserves_queue_and_avoids_replaying_followups(self):
+    def test_checked_queue_uses_the_full_slug_even_with_an_underscore(self):
+        short, full = self.record("acme"), self.record("acme_labs")
+        short["_path"].parent.mkdir(parents=True)
+        build.save(short)
+        build.save(full)
+        build.write_today([short, full])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text().replace("[ ] SENT acme_labs", "[x] SENT acme_labs"))
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "acme_labs": "sent"})
+
+    def test_matched_followup_is_recorded_before_reply_and_only_orphan_is_retained(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
         company.update(status="sent", sent_on=days_ago(10))
         build.save(company)
         queue = self.root / "today.md"
-        original = "- [x] FOLLOWUP acme\n- [x] SENT missing\n"
-        queue.write_text(original)
-        for args in ([], ["mark", "acme", "FOLLOWUP"]):
-            with patch.object(sys, "argv", ["build.py", *args]), contextlib.redirect_stdout(io.StringIO()) as out:
-                build.main()
-            self.assertIn("checked actions have no record for: missing", out.getvalue())
-            self.assertEqual(queue.read_text(), original)
-            self.assertNotIn("followups_sent", build.load()[0])
+        queue.write_text("- [x] SENT missing\n- [x] FOLLOWUP acme: acme, follow-up 1\n")
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "REPLIED"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("checked actions have no record for: missing", out.getvalue())
+        self.assertEqual([line for line in queue.read_text().splitlines() if "[x]" in line], ["- [x] SENT missing"])
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertEqual(build.load()[0]["status"], "replied")
         build.save(self.record("missing"))
         with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
             build.main()
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
-        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
+        self.assertEqual(build.load()[1]["status"], "sent")
+        self.assertNotIn("[x]", queue.read_text())
 
     def test_invalid_record_is_omitted_without_blocking_other_records(self):
         good, bad = self.record("good"), self.record("bad")
