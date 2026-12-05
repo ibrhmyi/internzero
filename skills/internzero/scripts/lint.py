@@ -140,6 +140,15 @@ def similarity_runs(body, facts):
                 yield tuple(tokens[-10:])
 
 
+def intro_history(prior):
+    if __package__:
+        from . import build
+    else:
+        import build
+
+    return [c for _, c in prior if c.get("status") in ("ready", "sent") or build.has_approved_review(c)][:2]
+
+
 def unique_note(record, others, facts=()):
     email = record["email"]
     opener = next(iter(units(email["body"])), "")
@@ -148,11 +157,12 @@ def unique_note(record, others, facts=()):
     first = opener_pattern(opener, company)
     runs = set(similarity_runs(email["body"], facts))
     cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
-    prior = [(date, c) for c in others if (date := note_date(c)) < cutoff]
-    recent = sorted(prior, key=lambda item: item[0], reverse=True)[:3]
+    prior = sorted(((date, c) for c in others if (date := note_date(c)) < cutoff),
+                   key=lambda item: item[0], reverse=True)
+    recent = prior[:3]
     _, intro = confirmed_intro(units(email["body"], skip_greeting=False), facts)
     if intro and any(intro == confirmed_intro(units(c["email"].get("body") or "", skip_greeting=False), facts)[1]
-                     for _, c in recent[:2]):
+                     for c in intro_history(prior)):
         return False
     for _, other in prior:
         note = other["email"]

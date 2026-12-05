@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from examples.persona.demo import company_record
-from skills.internzero.scripts import lint
+from skills.internzero.scripts import build, lint
 
 
 FIXTURES = Path(__file__).with_name("note-fixtures")
@@ -19,10 +19,14 @@ def evaluate(case):
         },
     }
     record["email"].update(case.get("proof", {}))
-    others = [{"slug": note["company"].lower(), "company": note["company"],
-               "email": {"subject": note["subject"], "body": note["body"]},
-               "ready_on": note.get("ready_on"), "_modified": note.get("_modified", 0)}
-              for note in case.get("others", [])]
+    others = []
+    for note in case.get("others", []):
+        email = {"subject": note["subject"], "body": note["body"]}
+        if "verdict" in note:
+            email["founder_review"] = build.review_record(email, note["verdict"])
+        others.append({"slug": note["company"].lower(), "company": note["company"], "email": email,
+                       "status": note.get("status", "ready"), "ready_on": note.get("ready_on"),
+                       "_modified": note.get("_modified", 0)})
     return lint.problems(record, case.get("profile", ""), others)
 
 
@@ -128,6 +132,23 @@ class NoteFixtures(unittest.TestCase):
         rotated = {**case, "body": case["body"].replace(intro, alternate), "others": [prior]}
         self.assertEqual(evaluate(rotated), [])
         self.assertEqual(evaluate({**case, "others": [prior, *intervening_notes()]}), [])
+
+    def test_intro_rotation_ignores_unready_or_rejected_drafts(self):
+        intro = "I'm a CS student looking for a summer internship."
+        detail = "Orbit saves failing queries as fixtures."
+        case = {"detail": detail, "subject": "Query fixtures", "profile": f"- {intro}",
+                "body": f"{detail}\n{intro}\nCould we talk for 15 minutes this week?"}
+        prior = {"company": "Quill", "subject": "Job retries", "ready_on": "2026-08-01",
+                 "body": f"Quill lists retries by job.\n{intro}\nCan we chat this week?"}
+        for status, verdict in (("research", None), ("rewrite", "no"), ("rewrite", "leaning no"),
+                                ("sent", None), ("research", "yes")):
+            with self.subTest(status=status, verdict=verdict):
+                other = dict(prior, status=status, verdict=verdict)
+                expected = ["note too similar to another note"] if status == "sent" or verdict == "yes" else []
+                self.assertEqual(evaluate({**case, "others": [other]}), expected)
+        intervening = [dict(note, status="rewrite", verdict="no") for note in intervening_notes()]
+        self.assertEqual(evaluate({**case, "others": [prior, *intervening]}),
+                         ["note too similar to another note"])
 
     def test_student_internship_intro_uses_confirmed_profile_wording(self):
         detail = "Orbit's CLI saves failing queries as fixtures."
