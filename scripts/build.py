@@ -289,10 +289,11 @@ def main():
         c = by.get(sys.argv[2])
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
-        for action in apply_ticks(companies):
+        recorded = apply_ticks(companies)
+        for action in recorded:
             print("recorded", action)
         kind = sys.argv[3].upper()
-        ok = apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
+        ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
         if not ok:
             print(f"nothing to change ({c['company']} is {c.get('status', 'research')})")
         else:

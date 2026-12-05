@@ -142,6 +142,22 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
         self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text())
 
+    def test_checked_followup_and_explicit_mark_record_only_one_event(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10))
+        build.save(company)
+        build.write_today([company])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text().replace("[ ] FOLLOWUP acme", "[x] FOLLOWUP acme"))
+
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "FOLLOWUP"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
+
     def test_invalid_record_preserves_pipeline_and_queue(self):
         good, bad = self.record("good"), self.record("bad")
         good["_path"].parent.mkdir(parents=True)
