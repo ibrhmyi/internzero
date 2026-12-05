@@ -9,6 +9,52 @@ from scripts import build, ledger
 
 
 class LedgerTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = patch.object(build, "ROOT", Path(tmp.name) / ".internzero")
+        root.start()
+        self.addCleanup(root.stop)
+
+    def contact(self, name="Riley Test", address="riley@example.org"):
+        return {"name": name, "email": address, "deliverability": "verified",
+                "deliverability_source": "https://example.org/product"}
+
+    def ready_company(self):
+        path = build.workspace_path("companies/orbit.json")
+        path.parent.mkdir(parents=True)
+        source = "https://example.org/product"
+        detail = "Orbit exports diagnostics as text."
+        company = {"_path": path, "slug": "orbit", "company": "Orbit", "website": source, "hq": "SF",
+                   "stage": "seed", "sources": [source], "status": "ready", "signal": {"type": "launch"},
+                   "contacts": [self.contact()],
+                   "email": {"subject": "Exported diagnostics", "body": f"{detail} Could we talk for 15 minutes this week?",
+                             "proof_rung": 2, "company_details": [{"text": detail, "url": source}]}}
+        build.save(company)
+        return company
+
+    def test_reply_from_original_contact_is_not_attributed_to_the_replacement(self):
+        company = self.ready_company()
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        company.update(status="ready", contacts=[self.contact("Casey Test", "casey@example.org")],
+                       signal={"type": "role"})
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertFalse(build.apply_action(company, "REPLIED", "unknown@example.org"))
+        with (patch("sys.argv", ["build.py", "mark", "orbit", "REPLIED", "Riley@example.org"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        saved = build.load()[0]
+        self.assertEqual(saved["status"], "sent")
+        self.assertEqual(saved["ledger_events"][-1]["address"], "riley@example.org")
+        self.assertFalse(build.apply_action(saved, "REPLIED", "riley@example.org"))
+        first = ledger.summarize([saved])
+        self.assertEqual(first["by_signal"]["launch"]["human_replies"], 1)
+        self.assertEqual(first["by_signal"]["role"]["human_replies"], 0)
+        self.assertTrue(build.apply_action(saved, "REPLIED"))
+        self.assertEqual(saved["ledger_events"][-1]["address"], "casey@example.org")
+        self.assertEqual(ledger.summarize([saved])["by_signal"]["role"]["human_replies"], 1)
+
     def test_email_and_person_denominators_and_separate_auto_responses(self):
         companies = [{"ledger_events": [
             {"kind": "SENT", "date": "2026-01-01", "person": "riley", "signal": "role", "proof_rung": 1},

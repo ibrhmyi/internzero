@@ -22,7 +22,11 @@ Classify what the person actually said and offer one next step:
 - **Unclear:** if you cannot tell whether a human wrote it, ask the student before recording it.
 
 Only for a confirmed human response, record it with `python3 scripts/build.py mark <slug> REPLIED`;
-this stops the follow-up queue and updates local stats.
+this stops follow-ups to that contact and updates local stats. When the replying address is
+known, pass it as the last argument to either reply mark, for example
+`python3 scripts/build.py mark <slug> REPLIED <replying-address>`. Without it, the engine uses
+the current contact. Don't guess an address; if a known address has no matching send, ask
+the student to check their record.
 
 Use the student's availability and claims from `profile.md`. Return plain text for their
 review, not a delivered message.

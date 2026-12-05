@@ -27,19 +27,24 @@ def outreach(companies):
     threads = []
     for index, company in enumerate(companies):
         thread = None
-        for event in events(company):
+        by_send = {}
+        for event_index, event in enumerate(events(company)):
             kind = event["kind"]
             if kind == "SENT":
                 person = (index, event["person"]) if event.get("person") else None
                 thread = {"first": event, "emails": 1, "person": person, "auto": False}
+                by_send[event_index] = thread
                 threads.append(thread)
             elif thread is not None:
                 if kind == "FOLLOWUP":
                     thread["emails"] += 1
-                elif kind == "REPLIED":
-                    thread["reply_date"] = event.get("date")
-                elif kind == "AUTO_REPLIED":
-                    thread["auto"] = True
+                elif kind in build.REPLIES:
+                    target = by_send.get(event["send_index"]) if "send_index" in event else thread
+                    if target is not None:
+                        if kind == "REPLIED":
+                            target.setdefault("reply_date", event.get("date"))
+                        else:
+                            target["auto"] = True
     return threads
 
 
