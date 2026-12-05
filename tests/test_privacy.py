@@ -87,3 +87,29 @@ class PrivacyCheckTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("[path redacted]", result.stderr)
                 self.assertNotIn(address, result.stderr)
+
+    def test_only_regular_file_contents_inside_root_golden_directory_are_exempt(self):
+        address = "student@" + "unreserved.dev"
+        golden = self.root / "evals/golden"
+        golden.mkdir(parents=True)
+        (golden / "cases.json").write_text(address, encoding="utf-8")
+        self.git("add", "evals/golden/cases.json")
+        for args in ((), ("--all",)):
+            self.assertEqual(self.scan(*args).returncode, 0)
+
+        outside = ("evals/golden-extra/cases.json", "nested/evals/golden/cases.json", "evals/golden.json")
+        for relative in outside:
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(address, encoding="utf-8")
+        (golden / "link").symlink_to(address)
+        (golden / (address + ".7z")).write_bytes(b"")
+        self.git("add", "--", *outside, "evals/golden")
+        for args in ((), ("--all",)):
+            with self.subTest(args=args):
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 1)
+                for path in (*outside, "evals/golden/link"):
+                    self.assertIn(f"'{path}': non-reserved email address", result.stderr)
+                self.assertIn("[path redacted]", result.stderr)
+                self.assertNotIn(address, result.stderr)

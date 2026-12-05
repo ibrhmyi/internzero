@@ -1,0 +1,352 @@
+[
+  {
+    "slug": "ai-coach",
+    "company": "COACH",
+    "domain": "getcoach.com",
+    "location": "San Francisco",
+    "team_size": 4,
+    "yc_url": "https://www.ycombinator.com/companies/ai-coach",
+    "expected": {
+      "name": "Mathieu Perez",
+      "title": "Founder/CEO",
+      "email": "mathieu@getcoach.com",
+      "email_source": "https://www.ycombinator.com/companies/ai-coach"
+    }
+  },
+  {
+    "slug": "archil",
+    "company": "Archil",
+    "domain": "archil.com",
+    "location": "San Francisco",
+    "team_size": 11,
+    "yc_url": "https://www.ycombinator.com/companies/archil",
+    "expected": {
+      "name": "Hunter Leath",
+      "title": "Founder/CEO",
+      "email": "hleath@archil.com",
+      "email_source": "https://www.ycombinator.com/companies/archil"
+    }
+  },
+  {
+    "slug": "artos",
+    "company": "Artos",
+    "domain": "artosai.com",
+    "location": "San Francisco",
+    "team_size": 7,
+    "yc_url": "https://www.ycombinator.com/companies/artos",
+    "expected": {
+      "name": "Josh Kim",
+      "title": "Founder/CEO",
+      "email": "josh@artosai.com",
+      "email_source": "https://www.ycombinator.com/companies/artos"
+    }
+  },
+  {
+    "slug": "daridev",
+    "company": "dari.dev",
+    "domain": "dari.dev",
+    "location": "San Francisco",
+    "team_size": 2,
+    "yc_url": "https://www.ycombinator.com/companies/daridev",
+    "expected": {
+      "name": "Avyay Varadarajan",
+      "title": "Founder/CEO",
+      "email": "avyay@dari.dev",
+      "email_source": "https://www.ycombinator.com/companies/daridev"
+    }
+  },
+  {
+    "slug": "databuddy",
+    "company": "Databuddy",
+    "domain": "databuddy.cc",
+    "location": "San Francisco",
+    "team_size": 1,
+    "yc_url": "https://www.ycombinator.com/companies/databuddy",
+    "expected": {
+      "name": "Issa Nassar",
+      "title": "Founder",
+      "email": "issa@databuddy.cc",
+      "email_source": "https://www.ycombinator.com/companies/databuddy"
+    }
+  },
+  {
+    "slug": "finic",
+    "company": "Finic",
+    "domain": "finic.ai",
+    "location": "San Francisco",
+    "team_size": 4,
+    "yc_url": "https://www.ycombinator.com/companies/finic",
+    "expected": {
+      "name": "Jason Fan",
+      "title": "Founder",
+      "email": "jason@finic.ai",
+      "email_source": "https://www.ycombinator.com/companies/finic"
+    }
+  },
+  {
+    "slug": "flowscope",
+    "company": "flowscope",
+    "domain": "flowscope.com",
+    "location": "San Francisco",
+    "team_size": 2,
+    "yc_url": "https://www.ycombinator.com/companies/flowscope",
+    "expected": {
+      "name": "Samuel Mirpuri",
+      "title": "Founder/CEO",
+      "email": "samuel@flowscope.com",
+      "email_source": "https://www.ycombinator.com/companies/flowscope"
+    }
+  },
+  {
+    "slug": "imprezia",
+    "company": "Imprezia",
+    "domain": "imprezia.ai",
+    "location": "San Francisco",
+    "team_size": 4,
+    "yc_url": "https://www.ycombinator.com/companies/imprezia",
+    "expected": {
+      "name": "Bishesh Khadka",
+      "title": "Founder/CEO",
+      "email": "bishesh@imprezia.ai",
+      "email_source": "https://www.ycombinator.com/companies/imprezia"
+    }
+  },
+  {
+    "slug": "inspectmind-ai",
+    "company": "InspectMind AI",
+    "domain": "inspectmind.ai",
+    "location": "San Francisco",
+    "team_size": 6,
+    "yc_url": "https://www.ycombinator.com/companies/inspectmind-ai",
+    "expected": {
+      "name": "Aakash Prasad",
+      "title": "Founder/CEO",
+      "email": "aakash@inspectmind.ai",
+      "email_source": "https://www.ycombinator.com/companies/inspectmind-ai"
+    }
+  },
+  {
+    "slug": "kiwi",
+    "company": "Kiwi",
+    "domain": "withkiwi.ai",
+    "location": "San Francisco",
+    "team_size": 2,
+    "yc_url": "https://www.ycombinator.com/companies/kiwi",
+    "expected": {
+      "name": "Melanie Chen",
+      "title": "Founder/CEO",
+      "email": "melanie@withkiwi.ai",
+      "email_source": "https://www.ycombinator.com/companies/kiwi"
+    }
+  },
+  {
+    "slug": "lattice-health",
+    "company": "Lattice Health",
+    "domain": "latticehealthai.com",
+    "location": "San Francisco",
+    "team_size": 1,
+    "yc_url": "https://www.ycombinator.com/companies/lattice-health",
+    "expected": {
+      "name": "Christine Park",
+      "title": "Founder/CEO",
+      "email": "christine@latticehealthai.com",
+      "email_source": "https://www.ycombinator.com/companies/lattice-health"
+    }
+  },
+  {
+    "slug": "nozomio",
+    "company": "Nozomio",
+    "domain": "nozomio.com",
+    "location": "San Francisco",
+    "team_size": 4,
+    "yc_url": "https://www.ycombinator.com/companies/nozomio",
+    "expected": {
+      "name": "Arlan Rakhmetzhanov",
+      "title": "Founder/CEO",
+      "email": "arlan@nozomio.com",
+      "email_source": "https://www.ycombinator.com/companies/nozomio"
+    }
+  },
+  {
+    "slug": "oasive",
+    "company": "Oasive",
+    "domain": "oasive.ai",
+    "location": "San Francisco",
+    "team_size": 1,
+    "yc_url": "https://www.ycombinator.com/companies/oasive",
+    "expected": {
+      "name": "Anaïs Howland",
+      "title": "Founder/CEO",
+      "email": "anais@oasive.ai",
+      "email_source": "https://www.ycombinator.com/companies/oasive"
+    }
+  },
+  {
+    "slug": "opentag",
+    "company": "OpenTag",
+    "domain": "tryopentag.com",
+    "location": "San Francisco",
+    "team_size": 3,
+    "yc_url": "https://www.ycombinator.com/companies/opentag",
+    "expected": {
+      "name": "Tony Kam",
+      "title": "Founder/CEO",
+      "email": "tony@tryopentag.com",
+      "email_source": "https://www.ycombinator.com/companies/opentag"
+    }
+  },
+  {
+    "slug": "outrove",
+    "company": "Sapien",
+    "domain": "asksapien.ai",
+    "location": "San Francisco",
+    "team_size": 2,
+    "yc_url": "https://www.ycombinator.com/companies/outrove",
+    "expected": {
+      "name": "Saif Elhager",
+      "title": "Founder/CEO",
+      "email": "saif@asksapien.ai",
+      "email_source": "https://www.ycombinator.com/companies/outrove"
+    }
+  },
+  {
+    "slug": "outship",
+    "company": "Outship",
+    "domain": "outship.ai",
+    "location": "San Francisco",
+    "team_size": 3,
+    "yc_url": "https://www.ycombinator.com/companies/outship",
+    "expected": {
+      "name": "Saner Cakir",
+      "title": "Founder/CEO",
+      "email": "saner@outship.ai",
+      "email_source": "https://www.ycombinator.com/companies/outship"
+    }
+  },
+  {
+    "slug": "oximy",
+    "company": "Oximy",
+    "domain": "oximy.com",
+    "location": "San Francisco",
+    "team_size": 8,
+    "yc_url": "https://www.ycombinator.com/companies/oximy",
+    "expected": {
+      "name": "Naman Ambavi",
+      "title": "Founder/CEO",
+      "email": "naman@oximy.com",
+      "email_source": "https://www.ycombinator.com/companies/oximy"
+    }
+  },
+  {
+    "slug": "parse-bot",
+    "company": "Parse",
+    "domain": "parse.bot",
+    "location": "San Francisco",
+    "team_size": 4,
+    "yc_url": "https://www.ycombinator.com/companies/parse-bot",
+    "expected": {
+      "name": "Alex Forman",
+      "title": "Founder/CEO",
+      "email": "alex@parse.bot",
+      "email_source": "https://www.ycombinator.com/companies/parse-bot"
+    }
+  },
+  {
+    "slug": "petrichor",
+    "company": "Petrichor",
+    "domain": "petrichorbio.com",
+    "location": "San Francisco",
+    "team_size": 2,
+    "yc_url": "https://www.ycombinator.com/companies/petrichor",
+    "expected": {
+      "name": "Wilhelm Hedenskog",
+      "title": "Founder/CEO",
+      "email": "wilhelm@petrichorbio.com",
+      "email_source": "https://www.ycombinator.com/companies/petrichor"
+    }
+  },
+  {
+    "slug": "preload",
+    "company": "Preload",
+    "domain": "preload.ai",
+    "location": "San Francisco",
+    "team_size": 3,
+    "yc_url": "https://www.ycombinator.com/companies/preload",
+    "expected": {
+      "name": "Surya Pandiaraju",
+      "title": "Founder",
+      "email": "surya@preload.ai",
+      "email_source": "https://www.ycombinator.com/companies/preload"
+    }
+  },
+  {
+    "slug": "riviera",
+    "company": "Riviera",
+    "domain": "withriviera.com",
+    "location": "San Francisco",
+    "team_size": 2,
+    "yc_url": "https://www.ycombinator.com/companies/riviera",
+    "expected": {
+      "name": "Shaun Lane",
+      "title": "Founder/CEO",
+      "email": "shaun@withriviera.com",
+      "email_source": "https://www.ycombinator.com/companies/riviera"
+    }
+  },
+  {
+    "slug": "sennu-ai",
+    "company": "Sennu AI",
+    "domain": "sennu.ai",
+    "location": "San Francisco",
+    "team_size": 2,
+    "yc_url": "https://www.ycombinator.com/companies/sennu-ai",
+    "expected": {
+      "name": "Sriman Gaddam",
+      "title": "Founder/CTO",
+      "email": "sriman@sennu.ai",
+      "email_source": "https://www.ycombinator.com/companies/sennu-ai"
+    }
+  },
+  {
+    "slug": "sira",
+    "company": "Sira",
+    "domain": "sira.team",
+    "location": "San Francisco",
+    "team_size": 4,
+    "yc_url": "https://www.ycombinator.com/companies/sira",
+    "expected": {
+      "name": "Nathan Belaye",
+      "title": "Founder/CEO",
+      "email": "nathan@sira.team",
+      "email_source": "https://www.ycombinator.com/companies/sira"
+    }
+  },
+  {
+    "slug": "stormy",
+    "company": "Stormy",
+    "domain": "stormy.ai",
+    "location": "San Francisco",
+    "team_size": 5,
+    "yc_url": "https://www.ycombinator.com/companies/stormy",
+    "expected": {
+      "name": "Robert Lukoszko",
+      "title": "Founder/CEO",
+      "email": "robert@stormy.ai",
+      "email_source": "https://www.ycombinator.com/companies/stormy"
+    }
+  },
+  {
+    "slug": "the-token-company",
+    "company": "The Token Company",
+    "domain": "thetokencompany.com",
+    "location": "San Francisco",
+    "team_size": 3,
+    "yc_url": "https://www.ycombinator.com/companies/the-token-company",
+    "expected": {
+      "name": "Otso Veisterä",
+      "title": "Founder/CEO",
+      "email": "otso@thetokencompany.com",
+      "email_source": "https://www.ycombinator.com/companies/the-token-company"
+    }
+  }
+]

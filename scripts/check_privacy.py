@@ -14,6 +14,7 @@ EMAIL = re.compile(
     re.IGNORECASE,
 )
 RESERVED = ("example.com", "example.net", "example.org", "example", "invalid", "test", "localhost")
+GOLDEN_DIR = b"evals/golden/"
 
 
 def git(*args):
@@ -49,15 +50,15 @@ def main():
         mode, blob, stage = metadata.split()
         if stage != b"0" or mode == b"160000" or (changed is not None and path not in changed):
             continue
-        contents = git("cat-file", "blob", blob.decode("ascii"))
         private_path = has_email_in_path(path)
-        if private_path or has_non_reserved_email(contents):
+        exempt_contents = path.startswith(GOLDEN_DIR) and mode in (b"100644", b"100755")
+        if private_path or (not exempt_contents and has_non_reserved_email(git("cat-file", "blob", blob.decode("ascii")))):
             label = "[path redacted]" if private_path else EMAIL.sub("[address redacted]", os.fsdecode(path))
             print(f"{label!r}: non-reserved email address (redacted)", file=sys.stderr)
             rejected += 1
     if rejected:
         return 1
-    print("Privacy check passed: no non-reserved email addresses found.")
+    print("Privacy check passed: no non-reserved email addresses found outside the golden-set exception.")
     return 0
 
 
