@@ -25,7 +25,6 @@ def company_record(item):
                       "deliverability": "verified", "deliverability_source": contact_source,
                       "deliverability_note": "fictional fixture, not live-verified"}],
         "email": {"subject": item["subject"], "body": " ".join((item["detail"], item["idea"], item["ask"])),
-                  "founder_review": "yes",
                   "proof_rung": 1, "company_details": [{"text": item["detail"], "url": source}]},
     }
 
@@ -54,6 +53,7 @@ def run(mode):
             print(f"Loaded {len(companies)} fictional companies. Checking the drafts locally.\n")
 
         for item in companies:
+            engine("build", "review", item["slug"], "yes")
             engine("build", "mark", item["slug"], "READY")
             if mode is None:
                 print(f"Ready | {item['company']} | {item['subject']}")

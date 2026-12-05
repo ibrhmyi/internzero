@@ -4,12 +4,13 @@
   python3 scripts/build.py --check
   python3 scripts/build.py --recheck-ready
   python3 scripts/build.py
+  python3 scripts/build.py review <slug> <yes|no|"leaning no">
   python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
 """
-import csv, datetime as dt, json, re, sys
+import csv, datetime as dt, hashlib, json, re, sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -74,8 +75,15 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
+def review_record(email, verdict):
+    text = json.dumps([email.get("subject"), email.get("body")], ensure_ascii=False)
+    return {"verdict": verdict, "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
 def has_approved_review(c):
-    return (c.get("email") or {}).get("founder_review") == "yes"
+    email = c.get("email") or {}
+    review = email.get("founder_review")
+    return isinstance(review, dict) and review == review_record(email, "yes")
 
 
 def problems(c, *, companies=(), check_review=True):
@@ -100,7 +108,7 @@ def problems(c, *, companies=(), check_review=True):
         profile = workspace_path("profile.md")
         errs.extend(lint.problems(c, profile.read_text(encoding="utf-8") if profile.exists() else "", companies))
         if check_review and not has_approved_review(c):
-            errs.append("READY requires a founder review verdict of yes")
+            errs.append("READY requires a founder review verdict of yes on the current text")
         contact = (c.get("contacts") or [{}])[0]
         if (not contact.get("email") or contact.get("deliverability") not in ("verified", "likely", "guess")
                 or not public_url(contact.get("deliverability_source", ""))):
@@ -470,6 +478,18 @@ def valid_records(companies, *, recheck_ready=False, persist=True):
 def main():
     if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
         print(__doc__.strip())
+        return
+    if sys.argv[1:2] == ["review"]:
+        if len(sys.argv) != 4 or sys.argv[3] not in ("yes", "no", "leaning no"):
+            sys.exit('usage: build.py review <slug> <yes|no|"leaning no">')
+        slug, verdict = sys.argv[2:]
+        c = next((company for company in load() if company.get("slug") == slug), None)
+        email = (c or {}).get("email") or {}
+        if not email.get("subject") or not email.get("body"):
+            sys.exit(f"no saved note for {slug}")
+        email["founder_review"] = review_record(email, verdict)
+        save(c)
+        print(f"{slug}: recorded founder review: {verdict}")
         return
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()

@@ -30,10 +30,10 @@ class LedgerTest(unittest.TestCase):
                    "stage": "seed", "sources": [source], "status": "ready", "signal": {"type": "launch"},
                    "contacts": [self.contact()],
                    "email": {"subject": "Exported diagnostics", "body": f"{detail} {artifact}\nCould we talk for 15 minutes this week?",
-                             "founder_review": "yes",
                              "proof_rung": 2, "artifact_url": artifact,
                              "artifact_check": {"url": artifact, "working": True},
                              "company_details": [{"text": detail, "url": source}]}}
+        company["email"]["founder_review"] = build.review_record(company["email"], "yes")
         build.save(company)
         return company
 
@@ -156,10 +156,10 @@ class LedgerTest(unittest.TestCase):
                                      "deliverability_source": source}],
                        "email": {"subject": "Exported diagnostics",
                                  "body": f"{detail} {artifact}\nCould we talk for 15 minutes this week?",
-                                 "founder_review": "yes",
                                  "proof_rung": 2, "artifact_url": artifact,
                                  "artifact_check": {"url": artifact, "working": True},
                                  "company_details": [{"text": detail, "url": source}]}}
+            company["email"]["founder_review"] = build.review_record(company["email"], "yes")
             build.save(company)
             self.assertFalse(build.apply_action(company, "CALL"))
             self.assertTrue(build.apply_action(company, "SENT"))
@@ -173,6 +173,7 @@ class LedgerTest(unittest.TestCase):
             del company["email"]["artifact_url"]
             del company["email"]["artifact_check"]
             company["email"]["body"] = f"{detail} Could we talk for 15 minutes this week?"
+            company["email"]["founder_review"] = build.review_record(company["email"], "yes")
             self.assertTrue(build.apply_action(company, "SENT"))
             self.assertTrue(build.apply_action(company, "AUTO_REPLIED"))
             self.assertTrue(build.apply_action(company, "REPLIED"))

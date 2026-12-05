@@ -94,13 +94,13 @@ class WorkspaceTest(unittest.TestCase):
         detail = f"{topic} flags cyclic imports in {topic} modules."
         if body is None:
             body = f"{detail} Could we talk for 15 minutes this week?"
+        email = {"subject": f"{topic} diagnostics", "body": body, "company_details": [{"text": detail, "url": site}]}
+        email["founder_review"] = build.review_record(email, "yes")
         return {
             "_path": self.root / "companies" / f"{slug}.json", "slug": slug, "company": slug,
             "website": site, "hq": "San Francisco", "stage": "Seed", "sources": [site],
             "signal": {"type": "role", "url": site, "posted": days_ago(1)}, "status": "ready",
-            "email": {"subject": f"{topic} diagnostics", "body": body,
-                      "founder_review": "yes",
-                      "company_details": [{"text": detail, "url": site}]},
+            "email": email,
             "contacts": [{"name": "Riley Test", "title": "CTO", "email": "riley@example.org",
                           "deliverability": "verified", "deliverability_source": site}],
         }
@@ -127,6 +127,7 @@ class WorkspaceTest(unittest.TestCase):
         company["_path"].parent.mkdir(parents=True)
         company["status"] = "research"
         company["email"]["body"] += " I graduate in May."
+        company["email"]["founder_review"] = build.review_record(company["email"], "yes")
         build.save(company)
         with patch.object(sys, "argv", ["lint.py", "acme"]), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(lint.main(), 1)
@@ -157,7 +158,7 @@ class WorkspaceTest(unittest.TestCase):
         company["status"] = "research"
         for verdict in (None, "no", "leaning no", "yes"):
             with self.subTest(verdict=verdict):
-                company["email"]["founder_review"] = verdict
+                company["email"]["founder_review"] = build.review_record(company["email"], verdict) if verdict else None
                 build.save(company)
                 with (patch.object(sys, "argv", ["lint.py", "acme"]),
                       contextlib.redirect_stdout(io.StringIO())):
@@ -167,6 +168,30 @@ class WorkspaceTest(unittest.TestCase):
                 if verdict != "yes":
                     self.assertIn("READY requires a founder review verdict of yes", out.getvalue())
                 self.assertEqual(build.load()[0]["status"], "ready" if verdict == "yes" else "research")
+
+    def test_founder_approval_expires_when_subject_or_body_changes(self):
+        for field, suffix in (("subject", " replay"), ("body", "\nThanks.")):
+            with self.subTest(field=field):
+                company = self.record("acme")
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                company["status"] = "research"
+                del company["email"]["founder_review"]
+                build.save(company)
+                with (patch.object(sys, "argv", ["build.py", "review", "acme", "yes"]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                company = build.load()[0]
+                self.assertTrue(build.has_approved_review(company))
+                company["email"][field] += suffix
+                build.save(company)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertFalse(build.apply_action(company, "READY"))
+                self.assertIn("READY requires a founder review verdict of yes on the current text", out.getvalue())
+                self.assertEqual(build.load()[0]["status"], "research")
+                with (patch.object(sys, "argv", ["build.py", "review", "acme", "yes"]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                self.assertTrue(build.apply_action(build.load()[0], "READY"))
 
     def test_legacy_ready_without_review_is_kept_in_pipeline_as_draft(self):
         company = self.record("legacy")
@@ -200,6 +225,7 @@ class WorkspaceTest(unittest.TestCase):
         for record, intro in ((stale, old_intro), (reported, reported_intro)):
             opener = record["email"]["company_details"][0]["text"]
             record["email"]["body"] = f"{opener}\n{intro}\nCould we talk for 15 minutes this week?"
+            record["email"]["founder_review"] = build.review_record(record["email"], "yes")
         for record in companies:
             build.save(record)
         profile = self.root / "profile.md"
@@ -263,6 +289,7 @@ class WorkspaceTest(unittest.TestCase):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
         company["email"]["body"] += " I maintain a café parser."
+        company["email"]["founder_review"] = build.review_record(company["email"], "yes")
         build.save(company)
         (self.root / "profile.md").write_text("- I maintain a café parser.\n", encoding="utf-8")
         code = (
@@ -298,6 +325,7 @@ class WorkspaceTest(unittest.TestCase):
         recent.update(status="sent", ready_on="2025-01-01")
         company["status"] = "research"
         company["email"]["subject"] = recent["email"]["subject"]
+        company["email"]["founder_review"] = build.review_record(company["email"], "yes")
         build.save(company)
         build.save(recent)
         with contextlib.redirect_stdout(io.StringIO()) as out:

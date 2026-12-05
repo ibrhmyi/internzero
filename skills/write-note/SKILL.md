@@ -49,8 +49,9 @@ reported issues without inventing evidence.
 
 **Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read as
 a busy founder and say whether it would answer, what caught its attention, and what felt generic
-or unclear. Share that judgment with the student. Save its verdict as `email.founder_review` in the
-company record. If it isn't an unqualified `yes`, keep the note private, revise it, and ask a fresh
+or unclear. Share that judgment with the student. Record the verdict on the saved text with
+`python3 scripts/build.py review <slug> <yes|no|"leaning no">`. If it isn't an unqualified `yes`,
+keep the note private, revise it, and ask a fresh
 reviewer again. If a fresh context isn't available, leave the draft unchecked; do not claim a
 review ran. Ask the student to rewrite the opening line in their own words. Keep their wording
 and confirm its source again. Clear the old verdict when revising a reviewed draft, then rerun

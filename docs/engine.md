@@ -28,7 +28,8 @@ They use Python 3.10 or newer and no packages. Run the commands below from the i
   `mark <slug> SENT` only records what the student already did; nothing is delivered.
 - `python3 scripts/lint.py <slug>` checks a draft without changing it, even before founder review.
   After the student's opener rewrite, get a fresh founder's-eye verdict on the final note and
-  record it as `email.founder_review`. Only a verdict of `yes` allows the note to become READY. Use
+  record it with `python3 scripts/build.py review <slug> <yes|no|"leaning no">`. Only a verdict of
+  `yes` matching the saved subject and body allows the note to become READY. Use
   `python3 scripts/build.py mark <slug> READY` rather than editing the status by hand. The same
   gate runs before a ready note enters the queue. If the student reports a send for a ready
   note that now fails lint or was returned to draft by a recheck, the build records the send
