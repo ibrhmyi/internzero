@@ -1,0 +1,7 @@
+{
+  "subject": "Query fixtures",
+  "detail": "Orbit's CLI saves failing queries as fixtures.",
+  "body": "Orbit's CLI saves failing queries as fixtures. I recently built a small parser. Could we talk for 15 minutes this week?",
+  "profile": "- I recently built a small parser.",
+  "expected": ["artifact mentions need proof rung 2 or 3 and a checked link"]
+}

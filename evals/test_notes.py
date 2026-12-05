@@ -103,3 +103,13 @@ class NoteFixtures(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case["id"]):
                 self.assertEqual(evaluate(case), case["expected"])
+
+    def test_profile_backed_artifact_claims_still_need_a_checked_link(self):
+        case = json.loads((FIXTURES / "bad-artifact.json").read_text())
+        self.assertEqual(evaluate(case), case["expected"])
+        for assertion in ("I built", "I just made", "I already shipped", "I wrote",
+                          "I had already built", "I'd already built", "I've recently built"):
+            with self.subTest(assertion=assertion):
+                changed = {**case, **{key: case[key].replace("I recently built", assertion)
+                                      for key in ("body", "profile")}}
+                self.assertEqual(evaluate(changed), case["expected"])

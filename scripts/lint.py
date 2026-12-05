@@ -29,7 +29,7 @@ CALL_ASK = re.compile(
 )
 CONDITION = r"(?:if|unless|assuming|supposing|in case)"
 IDEA = re.compile(rf"^(?:{CONDITION}\b[^,;]+[,;] )?(?:i could |i would |i'd |one idea is to )")
-ADVERBS = r"(?:(?:also|already|currently|now|previously|still) )*"
+ADVERBS = r"(?:(?:also|already|ever|just|now|once|still|then|[a-z]+ly) )*"
 PARTICIPLE = (r"(?:been|built|contributed|created|developed|done|graduated|had|implemented|led|made|"
               r"maintained|managed|run|shipped|studied|worked|written)")
 CONDITIONAL_VERB = re.compile(rf"\b{CONDITION} i {ADVERBS}"
@@ -42,9 +42,8 @@ STUDENT_CLAIM = re.compile(
     rf"study|studied|was|work|worked|write|wrote)|i'd {ADVERBS}{PARTICIPLE}|i'm|i've|"
     r"my (?:work|project|tool|graduation))\b"
 )
-ARTIFACT_CLAIM = re.compile(rf"\b(?:i {ADVERBS}(?:built|created|developed|implemented|made|shipped|wrote)"
-                            rf"|(?:i'd|i've|i have) {ADVERBS}"
-                            r"(?:built|created|developed|implemented|made|shipped|written))\b")
+ARTIFACT_CLAIM = re.compile(rf"\b(?:i {ADVERBS}(?:(?:have|had) {ADVERBS})?|(?:i'd|i've) {ADVERBS})"
+                            r"(?:built|created|developed|implemented|made|shipped|wrote|written)\b")
 LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}(?:/[^\s<>]*)?(?![\w.]))", re.I)
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)
