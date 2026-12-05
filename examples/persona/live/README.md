@@ -18,7 +18,6 @@ Read the final notes: [Mica Trace](final-1.txt), [Cedar Forms](final-2.txt),
 [Opal SQL](final-3.txt), [Quill Cache](final-4.txt), and [Flint Jobs](final-5.txt).
 The [funnel card](funnel.md) was exported from the same isolated workspace.
 The run confirmed the five introduction wordings in the [shipped profile](../profile.md).
-The profile now designates one of those lines to reuse on future runs; the approved notes
-are unchanged.
+Future runs can rotate those confirmed lines. The approved notes are unchanged.
 
 This run does not verify Claude Code onboarding or live research.

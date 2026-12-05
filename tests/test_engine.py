@@ -173,14 +173,15 @@ class WorkspaceTest(unittest.TestCase):
         companies = [stale, valid, reported]
         stale["_path"].parent.mkdir(parents=True)
         old_intro = "I'm graduating in May 2028 and looking for a summer internship."
+        reported_intro = "I hope to intern this summer before graduating in May 2028."
         new_intro = "I'm graduating in May 2029 and looking for a fall internship."
-        for record in (stale, reported):
+        for record, intro in ((stale, old_intro), (reported, reported_intro)):
             opener = record["email"]["company_details"][0]["text"]
-            record["email"]["body"] = f"{opener}\n{old_intro}\nCould we talk for 15 minutes this week?"
+            record["email"]["body"] = f"{opener}\n{intro}\nCould we talk for 15 minutes this week?"
         for record in companies:
             build.save(record)
         profile = self.root / "profile.md"
-        profile.write_text(f"- {old_intro}\n", encoding="utf-8")
+        profile.write_text(f"- {old_intro}\n- {reported_intro}\n", encoding="utf-8")
         build.write_today(companies)
         queue = self.root / "today.md"
         initial = queue.read_text(encoding="utf-8")

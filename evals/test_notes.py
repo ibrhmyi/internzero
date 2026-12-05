@@ -26,6 +26,15 @@ def evaluate(case):
     return lint.problems(record, case.get("profile", ""), others)
 
 
+def intervening_notes():
+    return [
+        {"company": "Cedar", "subject": "Keyboard focus", "ready_on": "2026-08-02",
+         "body": "Cedar highlights invalid fields. Can we talk for 15 minutes this week?"},
+        {"company": "Flint", "subject": "Worker leases", "ready_on": "2026-08-03",
+         "body": "Flint assigns leases by queue. Are you free for a 15-minute chat this week?"},
+    ]
+
+
 class NoteFixtures(unittest.TestCase):
     def test_shipped_profile_backs_all_reviewed_persona_notes(self):
         persona = FIXTURES.parent.parent / "examples/persona"
@@ -34,6 +43,7 @@ class NoteFixtures(unittest.TestCase):
         records = []
         for number, item in enumerate(items, 1):
             record = company_record(item)
+            record["ready_on"] = f"2026-08-0{number}"
             subject, body = (persona / f"live/final-{number}.txt").read_text(encoding="utf-8").split("\n\n", 1)
             record["email"].update(subject=subject.removeprefix("Subject: "), body=body)
             record["email"]["company_details"][0]["text"] = body.split("\n\n", 1)[0]
@@ -59,9 +69,10 @@ class NoteFixtures(unittest.TestCase):
         idea = "I could write a local replay fixture to make it easier to spot missing query results."
         ask = "Could we talk for 15 minutes this week?"
         prior = {"company": "Quill", "subject": "Job retries",
+                 "ready_on": "2026-08-01",
                  "body": f"{prior_detail}\n{intro}\nOne idea is to sample retry logs.\nCan we chat for 15 minutes this week?"}
         case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail}\n{intro}\n{idea}\n{ask}",
-                "profile": f"- {intro}", "others": [prior]}
+                "profile": f"- {intro}", "others": [prior, *intervening_notes()]}
         self.assertEqual(evaluate(case), [])
         prior["body"] = f"{prior_detail}\n{intro}\n{idea}\nCan we chat for 15 minutes this week?"
         self.assertEqual(evaluate(case), ["note too similar to another note"])
@@ -74,9 +85,10 @@ class NoteFixtures(unittest.TestCase):
                 "body": f"{detail}\n{intro}\n{proof}\nCould we talk for 15 minutes this week?",
                 "profile": f"- {intro}\n- {proof}"}
         self.assertEqual(evaluate(case), [])
-        prior = {"company": "Quill", "subject": "Job retries",
+        prior = {"company": "Quill", "subject": "Job retries", "ready_on": "2026-08-01",
                  "body": f"Quill lists retries by job.\n{intro}\n{proof}\nCan we chat for 15 minutes this week?"}
-        self.assertEqual(evaluate({**case, "others": [prior]}), ["note too similar to another note"])
+        self.assertEqual(evaluate({**case, "others": [prior, *intervening_notes()]}),
+                         ["note too similar to another note"])
 
     def test_reused_profile_sentence_about_internal_tools_is_not_exempt(self):
         proof = "I maintain internal tooling that maps every invalid input to its expected diagnostic."
@@ -95,9 +107,27 @@ class NoteFixtures(unittest.TestCase):
         case = {"detail": detail, "subject": "Query fixtures",
                 "body": f"{detail}\n{intro}\nCould we talk for 15 minutes this week?",
                 "profile": f"- {intro}",
-                "others": [{"company": "Quill", "subject": "Job retries",
-                            "body": f"Quill lists retries by job.\n{intro}\nCan we chat this week?"}]}
+                "others": [{"company": "Quill", "subject": "Job retries", "ready_on": "2026-08-01",
+                            "body": f"Quill lists retries by job.\n{intro}\nCan we chat this week?"},
+                           *intervening_notes()]}
         self.assertEqual(evaluate(case), [])
+
+    def test_confirmed_intro_cannot_repeat_in_three_consecutive_notes(self):
+        intro = "I'm a CS student looking for a summer internship."
+        alternate = "I study CS and hope to intern this summer."
+        detail = "Orbit saves failing queries as fixtures."
+        prior = {"company": "Quill", "subject": "Job retries", "ready_on": "2026-08-01",
+                 "body": f"Hi Riley,\n\nQuill lists retries by job.\n{intro}\nCan we chat this week?"}
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{intro}\nCould we talk for 15 minutes this week?",
+                "profile": f"- {intro}\n- {alternate}"}
+        for newer in ([], intervening_notes()[:1]):
+            with self.subTest(intervening=len(newer)):
+                self.assertEqual(evaluate({**case, "others": [prior, *newer]}),
+                                 ["note too similar to another note"])
+        rotated = {**case, "body": case["body"].replace(intro, alternate), "others": [prior]}
+        self.assertEqual(evaluate(rotated), [])
+        self.assertEqual(evaluate({**case, "others": [prior, *intervening_notes()]}), [])
 
     def test_student_internship_intro_uses_confirmed_profile_wording(self):
         detail = "Orbit's CLI saves failing queries as fixtures."

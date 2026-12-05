@@ -117,12 +117,21 @@ def note_date(record):
     return (record.get("_modified") or 0) / 1_000_000_000
 
 
+def confirmed_intro(parts, facts):
+    intro_index = 2 if parts and GREETING.fullmatch(parts[0]) else 1
+    if len(parts) > intro_index:
+        intro = normalized(parts[intro_index])
+        if intro in facts and INTERNSHIP_INTENT.search(intro):
+            return intro_index, intro
+    return None, None
+
+
 def similarity_runs(body, facts):
     tokens = []
     parts = units(body, skip_greeting=False)
-    intro_index = 2 if parts and GREETING.fullmatch(parts[0]) else 1
+    intro_index, _ = confirmed_intro(parts, facts)
     for index, unit in enumerate(parts):
-        if index == intro_index and (intro := normalized(unit)) in facts and INTERNSHIP_INTENT.search(intro):
+        if index == intro_index:
             tokens.clear()
             continue
         for token in words(unit):
@@ -141,6 +150,10 @@ def unique_note(record, others, facts=()):
     cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
     prior = [(date, c) for c in others if (date := note_date(c)) < cutoff]
     recent = sorted(prior, key=lambda item: item[0], reverse=True)[:3]
+    _, intro = confirmed_intro(units(email["body"], skip_greeting=False), facts)
+    if intro and any(intro == confirmed_intro(units(c["email"].get("body") or "", skip_greeting=False), facts)[1]
+                     for _, c in recent[:2]):
+        return False
     for _, other in prior:
         note = other["email"]
         if any(run in runs for run in similarity_runs(note.get("body") or "", facts)):
