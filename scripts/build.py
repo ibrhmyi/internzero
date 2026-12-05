@@ -321,7 +321,8 @@ def main():
         c = next((company for company in companies if company.get("slug") == slug), None)
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
-        recorded = [] if kind == "UNDO" and any(problems(company) for company in companies) else apply_ticks(companies)
+        defer_ticks = kind == "UNDO" and any(problems(company) for company in companies)
+        recorded = [] if defer_ticks else apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
         ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
@@ -340,6 +341,9 @@ def main():
             print(msg)
         if kind == "UNDO" and report_problems(companies):
             return
+        if defer_ticks:
+            for action in apply_ticks(companies):
+                print("recorded", action)
         write_pipeline(companies)
         write_today(companies)
         return
