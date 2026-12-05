@@ -24,11 +24,11 @@ SEASON = {"winter": 0, "spring": 1, "summer": 2, "fall": 3}
 def fetch():
     cache = build.workspace_path(".cache/yc_hiring.json")
     if cache.exists() and time.time() - cache.stat().st_mtime < 86400:
-        return json.loads(cache.read_text())
+        return json.loads(cache.read_text(encoding="utf-8"))
     data = signals.get(SOURCE, timeout=60)
     companies = json.loads(data)
     cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(data)
+    cache.write_text(data, encoding="utf-8")
     return companies
 
 
@@ -62,7 +62,7 @@ def main():
 
     have = {norm(c.get(key)) for c in build.load() for key in ("company", "slug")}
     feedback = build.workspace_path("feedback.md")
-    fb = feedback.read_text().lower() if feedback.exists() else ""
+    fb = feedback.read_text(encoding="utf-8").lower() if feedback.exists() else ""
 
     out = []
     for c in fetch():
