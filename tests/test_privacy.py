@@ -70,3 +70,8 @@ class PrivacyCheckTest(unittest.TestCase):
         self.git("add", "fixture.md")
         result = self.scan()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_accepts_dotted_action_pin(self):
+        self.fixture.write_text("uses: actions/checkout@v4.1.1")
+        self.git("add", "fixture.md")
+        self.assertEqual(self.scan().returncode, 0)

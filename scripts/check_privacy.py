@@ -9,7 +9,7 @@ import sys
 LOCAL_CHAR = r"[\w.!#$%&'*+/=?^`{|}~-]"
 EMAIL = re.compile(
     rf"(?<!{LOCAL_CHAR}){LOCAL_CHAR}+@"
-    r"((?:[^\W_](?:[^\W_]|-)*\.)+[\w-]+|localhost)"
+    r"((?:[^\W_](?:[^\W_]|-)*\.)+(?:[^\W\d_]+|xn--[a-z0-9-]+)|localhost)"
     r"(?![\w-]|\.[\w.-])",
     re.IGNORECASE,
 )
