@@ -30,6 +30,9 @@ They use Python 3.10 or newer and no packages. Run the commands below from the i
   `python3 scripts/build.py mark <slug> READY` rather than editing the status by hand. The same
   gate runs before a ready note enters the queue. If the student reports a send for a ready
   note that now fails lint, the build records the send with a warning.
+  After updating the student's introduction, graduation date, or availability, run
+  `python3 scripts/build.py --recheck-ready` to return failing READY notes to draft and refresh
+  the local pipeline and queue.
 
 Keep company JSON files in `~/.internzero/companies/`. The optional `~/.internzero/config.json`
 can set `role_keywords`, discovery filters, and a `daily_limit` up to ten. Never make the

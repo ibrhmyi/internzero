@@ -2,6 +2,7 @@
 """Build the local pipeline and record events reported by the student.
 
   python3 scripts/build.py --check
+  python3 scripts/build.py --recheck-ready
   python3 scripts/build.py
   python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
@@ -438,10 +439,15 @@ def stats(companies):
     return out
 
 
-def valid_records(companies):
+def valid_records(companies, *, recheck_ready=False):
     valid = []
     for c in companies:
         errors = problems(c, companies=companies)
+        if errors and recheck_ready and c.get("status") == "ready":
+            print(f"{c['_path'].name}: returned to draft: " + "; ".join(errors))
+            c["status"] = "rewrite"
+            save(c)
+            errors = problems(c, companies=companies)
         if errors:
             print(f"✗ {c['_path'].name}: " + "; ".join(errors))
         else:
@@ -494,7 +500,7 @@ def main():
     for d in recorded:
         print("recorded", d)
     workspace_path(".").mkdir(parents=True, exist_ok=True)
-    valid = valid_records(companies)
+    valid = valid_records(companies, recheck_ready="--recheck-ready" in sys.argv)
     write_pipeline(valid)
     write_today(companies, valid=valid, pending=pending)
     print(f"{len(valid)} companies · today.md written")

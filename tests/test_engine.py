@@ -150,6 +150,43 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("opening needs a sourced company detail", build.problems(company))
         self.assertFalse(build.apply_action(company, "READY"))
 
+    def test_recheck_ready_returns_stale_notes_to_draft_and_refreshes_the_queue(self):
+        stale, valid, reported = (self.record(slug) for slug in ("stale", "valid", "reported"))
+        companies = [stale, valid, reported]
+        stale["_path"].parent.mkdir(parents=True)
+        old_intro = "I'm graduating in May 2028 and looking for a summer internship."
+        new_intro = "I'm graduating in May 2029 and looking for a fall internship."
+        for record in (stale, reported):
+            opener = record["email"]["company_details"][0]["text"]
+            record["email"]["body"] = f"{opener}\n{old_intro}\nCould we talk for 15 minutes this week?"
+        for record in companies:
+            build.save(record)
+        profile = self.root / "profile.md"
+        profile.write_text(f"- {old_intro}\n", encoding="utf-8")
+        build.write_today(companies)
+        queue = self.root / "today.md"
+        initial = queue.read_text(encoding="utf-8")
+        self.assertIn("- [ ] SENT stale", initial)
+        self.assertIn("- [ ] SENT reported", initial)
+        queue.write_text(initial.replace("[ ] SENT reported", "[x] SENT reported"), encoding="utf-8")
+        profile.write_text(f"- {new_intro}\n", encoding="utf-8")
+
+        with (patch.object(sys, "argv", ["build.py", "--recheck-ready"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+
+        self.assertIn("stale.json: returned to draft: claim without company or profile evidence", out.getvalue())
+        saved = {record["slug"]: record for record in build.load()}
+        self.assertEqual({slug: record["status"] for slug, record in saved.items()},
+                         {"stale": "rewrite", "valid": "ready", "reported": "sent"})
+        self.assertEqual(saved["stale"]["email"], stale["email"])
+        updated = queue.read_text(encoding="utf-8")
+        self.assertNotIn("SENT stale", updated)
+        self.assertIn("- [ ] SENT valid", updated)
+        with (self.root / "pipeline.csv").open(encoding="utf-8") as rows:
+            self.assertEqual({row["slug"]: row["status"] for row in csv.DictReader(rows)},
+                             {"stale": "rewrite", "valid": "ready", "reported": "sent"})
+
     def test_build_reads_utf8_profile_under_non_utf8_locale(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
