@@ -109,12 +109,12 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual([c["slug"] for c in sorted(records[:4], key=build.queue_order)],
                          ["company-3", "company-1", "company-0", "company-2"])
         build.write_today(records)
-        self.assertEqual((self.root / "today.md").read_text().count("- [ ] SENT "), 4)
-        (self.root / "config.json").write_text(json.dumps({"daily_limit": 99}))
+        self.assertEqual((self.root / "today.md").read_text(encoding="utf-8").count("- [ ] SENT "), 4)
+        (self.root / "config.json").write_text(json.dumps({"daily_limit": 99}), encoding="utf-8")
         build.write_today(records)
-        self.assertEqual((self.root / "today.md").read_text().count("- [ ] SENT "), 9)
+        self.assertEqual((self.root / "today.md").read_text(encoding="utf-8").count("- [ ] SENT "), 9)
         build.write_pipeline(records)
-        with (self.root / "pipeline.csv").open() as f:
+        with (self.root / "pipeline.csv").open(encoding="utf-8") as f:
             self.assertEqual(next(csv.DictReader(f))["address_source"], "https://example.org")
 
     def test_daily_cap_counts_first_time_sends_held_out_of_the_queue(self):
@@ -123,11 +123,11 @@ class WorkspaceTest(unittest.TestCase):
         sent.update(status="sent", sent_on=days_ago(0), followups=["TODO: draft text"])
         build.save(sent)
         build.save(ready)
-        (self.root / "config.json").write_text('{"daily_limit": 1}')
+        (self.root / "config.json").write_text('{"daily_limit": 1}', encoding="utf-8")
         with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
             build.main()
         self.assertIn("acme.json: placeholder text left in pending follow-up", out.getvalue())
-        self.assertNotIn("- [ ] SENT other", (self.root / "today.md").read_text())
+        self.assertNotIn("- [ ] SENT other", (self.root / "today.md").read_text(encoding="utf-8"))
 
     def test_reported_bounce_invalidates_and_suggests_a_different_person(self):
         company = self.record("acme")
@@ -179,12 +179,12 @@ class WorkspaceTest(unittest.TestCase):
         checked["_path"].parent.mkdir(parents=True)
         build.save(checked)
         build.save(other)
-        (self.root / "today.md").write_text("- [x] SENT checked\n")
+        (self.root / "today.md").write_text("- [x] SENT checked\n", encoding="utf-8")
         with (patch.object(sys, "argv", ["build.py", "mark", "other", "SKIP"]),
               contextlib.redirect_stdout(io.StringIO())):
             build.main()
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
-        self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text())
+        self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text(encoding="utf-8"))
 
     def test_checked_line_in_a_draft_is_not_recorded_as_an_action(self):
         acme = self.record("acme")
@@ -194,7 +194,7 @@ class WorkspaceTest(unittest.TestCase):
             build.save(company)
         build.write_today([acme, other])
         queue = self.root / "today.md"
-        queue.write_text(queue.read_text().replace("[ ] SENT other", "[x] SENT other"))
+        queue.write_text(queue.read_text(encoding="utf-8").replace("[ ] SENT other", "[x] SENT other"), encoding="utf-8")
         with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
             build.main()
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "other": "sent"})
@@ -206,14 +206,14 @@ class WorkspaceTest(unittest.TestCase):
         build.save(company)
         build.write_today([company])
         queue = self.root / "today.md"
-        queue.write_text(queue.read_text().replace("[ ] FOLLOWUP acme", "[x] FOLLOWUP acme"))
+        queue.write_text(queue.read_text(encoding="utf-8").replace("[ ] FOLLOWUP acme", "[x] FOLLOWUP acme"), encoding="utf-8")
 
         with (patch.object(sys, "argv", ["build.py", "mark", "acme", "FOLLOWUP"]),
               contextlib.redirect_stdout(io.StringIO())):
             build.main()
 
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
-        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
+        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text(encoding="utf-8"))
 
     def test_checked_queue_uses_the_full_slug_even_with_an_underscore(self):
         short, full = self.record("acme"), self.record("acme_labs")
@@ -222,7 +222,7 @@ class WorkspaceTest(unittest.TestCase):
         build.save(full)
         build.write_today([short, full])
         queue = self.root / "today.md"
-        queue.write_text(queue.read_text().replace("[ ] SENT acme_labs", "[x] SENT acme_labs"))
+        queue.write_text(queue.read_text(encoding="utf-8").replace("[ ] SENT acme_labs", "[x] SENT acme_labs"), encoding="utf-8")
         with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
             build.main()
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "acme_labs": "sent"})
@@ -233,12 +233,12 @@ class WorkspaceTest(unittest.TestCase):
         company.update(status="sent", sent_on=days_ago(10))
         build.save(company)
         queue = self.root / "today.md"
-        queue.write_text("- [x] SENT missing\n- [x] FOLLOWUP acme: acme, follow-up 1\n")
+        queue.write_text("- [x] SENT missing\n- [x] FOLLOWUP acme: acme, follow-up 1\n", encoding="utf-8")
         with (patch.object(sys, "argv", ["build.py", "mark", "acme", "REPLIED"]),
               contextlib.redirect_stdout(io.StringIO()) as out):
             build.main()
         self.assertIn("checked actions have no record for: missing", out.getvalue())
-        self.assertEqual([line for line in queue.read_text().splitlines() if "[x]" in line], ["- [x] SENT missing"])
+        self.assertEqual([line for line in queue.read_text(encoding="utf-8").splitlines() if "[x]" in line], ["- [x] SENT missing"])
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
         self.assertEqual(build.load()[0]["status"], "replied")
         build.save(self.record("missing"))
@@ -246,7 +246,7 @@ class WorkspaceTest(unittest.TestCase):
             build.main()
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
         self.assertEqual(build.load()[1]["status"], "sent")
-        self.assertNotIn("[x]", queue.read_text())
+        self.assertNotIn("[x]", queue.read_text(encoding="utf-8"))
 
     def test_invalid_record_is_omitted_without_blocking_other_records(self):
         good, bad = self.record("good"), self.record("bad")
@@ -255,16 +255,16 @@ class WorkspaceTest(unittest.TestCase):
         build.save(good)
         build.save(bad)
         pipeline, queue = self.root / "pipeline.csv", self.root / "today.md"
-        pipeline.write_text("existing pipeline\n")
-        queue.write_text("existing queue\n")
+        pipeline.write_text("existing pipeline\n", encoding="utf-8")
+        queue.write_text("existing queue\n", encoding="utf-8")
         for args in ([], ["mark", "good", "SKIP"]):
             with self.subTest(args=args), patch.object(sys, "argv", ["build.py", *args]):
                 with contextlib.redirect_stdout(io.StringIO()) as output:
                     build.main()
                 self.assertIn("missing slug", output.getvalue())
-                with pipeline.open() as rows:
+                with pipeline.open(encoding="utf-8") as rows:
                     self.assertEqual([row["slug"] for row in csv.DictReader(rows)], ["good"])
-                self.assertNotIn("bad", queue.read_text())
+                self.assertNotIn("bad", queue.read_text(encoding="utf-8"))
         self.assertEqual(next(c for c in build.load() if c.get("slug") == "good")["status"], "skipped")
 
     def test_mark_can_rewrite_or_skip_a_ready_note_that_fails_validation(self):
@@ -273,7 +273,7 @@ class WorkspaceTest(unittest.TestCase):
                 company = self.record("acme", body="TODO " + "word " * 90)
                 company["_path"].parent.mkdir(parents=True, exist_ok=True)
                 build.save(company)
-                (self.root / "today.md").write_text("- [x] SENT acme\n")
+                (self.root / "today.md").write_text("- [x] SENT acme\n", encoding="utf-8")
                 self.assertIn("note exceeds 90 words", build.problems(company))
                 with (patch.object(sys, "argv", ["build.py", "mark", "acme", kind]),
                       contextlib.redirect_stdout(io.StringIO())):
@@ -295,7 +295,7 @@ class WorkspaceTest(unittest.TestCase):
                     build.main()
                 self.assertIn("missing company", out.getvalue())
                 self.assertEqual(build.load()[0]["status"], status)
-                self.assertIn(feedback, (self.root / "feedback.md").read_text())
+                self.assertIn(feedback, (self.root / "feedback.md").read_text(encoding="utf-8"))
 
     def test_close_with_placeholder_draft_passes_check_and_can_be_undone(self):
         for status in ("rewrite", "skipped"):
@@ -317,7 +317,7 @@ class WorkspaceTest(unittest.TestCase):
               contextlib.redirect_stdout(io.StringIO())):
             build.main()
         self.assertEqual(build.load()[0]["status"], "rewrite")
-        self.assertNotIn("- [ ] SENT acme", (self.root / "today.md").read_text())
+        self.assertNotIn("- [ ] SENT acme", (self.root / "today.md").read_text(encoding="utf-8"))
 
     def test_undo_saves_and_renders_with_invalid_records_held_out(self):
         company, bad = self.record("acme"), self.record("bad")
@@ -329,7 +329,7 @@ class WorkspaceTest(unittest.TestCase):
               contextlib.redirect_stdout(io.StringIO())):
             build.main()
         self.assertEqual(build.load()[0]["status"], "ready")
-        self.assertIn("- [ ] SENT acme", (self.root / "today.md").read_text())
+        self.assertIn("- [ ] SENT acme", (self.root / "today.md").read_text(encoding="utf-8"))
 
     def test_undo_that_clears_validation_records_other_queue_ticks(self):
         invalid, other = self.record("acme", body="TODO"), self.record("other")
@@ -339,7 +339,7 @@ class WorkspaceTest(unittest.TestCase):
         invalid["status"] = "ready"
         build.save(invalid)
         build.save(other)
-        (self.root / "today.md").write_text("- [x] SENT other\n")
+        (self.root / "today.md").write_text("- [x] SENT other\n", encoding="utf-8")
         with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
               contextlib.redirect_stdout(io.StringIO())):
             build.main()
@@ -381,12 +381,12 @@ class WorkspaceTest(unittest.TestCase):
         company.update(status="sent", sent_on=days_ago(10), followups=["TODO: draft text", "A new fixture idea."])
         build.save(company)
         queue = self.root / "today.md"
-        queue.write_text("previous queue\n")
+        queue.write_text("previous queue\n", encoding="utf-8")
         with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
             build.main()
         self.assertIn("placeholder text left in pending follow-up", out.getvalue())
-        self.assertNotIn("draft text", queue.read_text())
-        self.assertNotIn("previous queue", queue.read_text())
+        self.assertNotIn("draft text", queue.read_text(encoding="utf-8"))
+        self.assertNotIn("previous queue", queue.read_text(encoding="utf-8"))
         company["followups_sent"] = [days_ago(6)]
         self.assertEqual(build.problems(company), [])
         company["status"] = "replied"
@@ -418,7 +418,7 @@ class WorkspaceTest(unittest.TestCase):
             build.main()
         self.assertIn("other.json: placeholder text left in pending follow-up", out.getvalue())
         self.assertEqual(build.load()[0]["status"], "auto_replied")
-        self.assertNotIn("FOLLOWUP other", (self.root / "today.md").read_text())
+        self.assertNotIn("FOLLOWUP other", (self.root / "today.md").read_text(encoding="utf-8"))
 
     def test_undo_of_reply_with_bad_followup_still_refreshes_other_queue_rows(self):
         company, other = self.record("acme"), self.record("other")
@@ -427,14 +427,14 @@ class WorkspaceTest(unittest.TestCase):
         build.save(other)
         self.assertTrue(build.apply_action(company, "REPLIED"))
         queue = self.root / "today.md"
-        queue.write_text("stale queue\n")
+        queue.write_text("stale queue\n", encoding="utf-8")
         with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
               contextlib.redirect_stdout(io.StringIO()) as out):
             build.main()
         self.assertIn("acme.json: placeholder text left in pending follow-up", out.getvalue())
         self.assertEqual(build.load()[0]["status"], "sent")
-        self.assertNotIn("FOLLOWUP acme", queue.read_text())
-        self.assertIn("- [ ] SENT other", queue.read_text())
+        self.assertNotIn("FOLLOWUP acme", queue.read_text(encoding="utf-8"))
+        self.assertIn("- [ ] SENT other", queue.read_text(encoding="utf-8"))
 
     def test_repeated_close_keeps_the_pre_closure_status_for_undo(self):
         company = self.record("acme")
