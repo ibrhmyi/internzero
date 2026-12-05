@@ -87,8 +87,10 @@ def page_emails(url):
     text = _html.unescape(page)
     # Pages that embed JSON escape < and > as \u003c / \u003e; undo that so it can't glue onto addresses.
     text = re.sub(r"\\u00([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), text)
-    found |= {urllib.parse.unquote(m) for m in re.findall(r"mailto:([^\"'?>\s<]+)", text)}
-    found |= set(re.findall(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}\b", text))
+    mailto = re.compile(r"mailto:([^\"'?>\s<]+)", re.IGNORECASE)
+    found.update(urllib.parse.unquote(address) for address in mailto.findall(text))
+    found |= set(re.findall(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}\b",
+                            mailto.sub("", text)))
     valid = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}")
     junk = ("sentry", "wixpress", ".png", ".jpg", ".svg", ".webp", "@2x")
     clean = {e.strip().strip(".,;:)(<>[]'\"").lower() for e in found}

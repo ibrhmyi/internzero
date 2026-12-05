@@ -204,6 +204,11 @@ class WorkspaceTest(unittest.TestCase):
 
 
 class SignalsTest(unittest.TestCase):
+    def test_mailto_plus_is_decoded_without_an_encoded_duplicate(self):
+        body = '<a href="mailto:riley%2btag@example.org">Contact us</a>'
+        with patch.object(signals, "get", return_value=body):
+            self.assertEqual(signals.page_emails("https://example.org"), ["riley+tag@example.org"])
+
     def test_extracts_mailto_plain_and_cloudflare_hidden_addresses(self):
         protected = "casey@example.net"
         encoded = "42" + "".join(f"{ord(char) ^ 0x42:02x}" for char in protected)
