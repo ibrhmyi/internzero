@@ -17,6 +17,8 @@ AUTH_NAMES = {"login", "log-in", "signin", "sign-in", "auth", "sso", "oauth", "o
 
 
 def same_host_artifact(url, final_url):
+    if url == final_url:
+        return True
     original, final = map(urllib.parse.urlsplit, (url, final_url))
     host = (final.hostname or "").lower().rstrip(".")
     if not host or host != (original.hostname or "").lower().rstrip("."):

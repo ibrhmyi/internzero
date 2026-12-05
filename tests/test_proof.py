@@ -72,6 +72,16 @@ class ProofTest(unittest.TestCase):
                     self.assertIs(proof.check_artifact(artifact), expected)
                     self.assertEqual(artifact["artifact_check"]["final_url"], final_url)
 
+    def test_direct_artifact_response_can_have_auth_in_the_repo_path(self):
+        url = "https://example.org/orbit/auth/issues/7"
+        artifact = {"proof_rung": 3, "artifact_url": url}
+        with patch.object(signals, "open_public") as request:
+            response = request.return_value.__enter__.return_value
+            response.status = 200
+            response.geturl.return_value = url
+            self.assertTrue(proof.check_artifact(artifact))
+        self.assertEqual(artifact["artifact_check"]["final_url"], url)
+
     def test_reported_send_keeps_proof_rung_and_queue_only_uses_locally_checked_links(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp) / ".internzero"):
             path = build.workspace_path("companies/orbit.json")
