@@ -34,14 +34,14 @@ def workspace_path(relative):
 
 def config():
     path = workspace_path("config.json")
-    return json.loads(path.read_text()) if path.exists() else {}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def load():
     out = []
     for p in sorted(workspace_path("companies").glob("*.json")):
         p = workspace_path(p)
-        c = json.loads(p.read_text())
+        c = json.loads(p.read_text(encoding="utf-8"))
         c["_path"] = p
         c["_modified"] = p.stat().st_mtime_ns
         out.append(c)
@@ -51,7 +51,7 @@ def load():
 def save(c):
     path = workspace_path(c["_path"])
     path.write_text(json.dumps({k: v for k, v in c.items() if k not in ("_path", "_modified")},
-                               indent=2, ensure_ascii=False) + "\n")
+                               indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 SIGNAL_RANK = {"role": 0, "launch": 1, "funding": 2}
@@ -88,7 +88,7 @@ def problems(c, *, companies=()):
             errs.append("placeholder text left in pending follow-up")
     if c.get("status") == "ready":
         profile = workspace_path("profile.md")
-        errs.extend(lint.problems(c, profile.read_text() if profile.exists() else "", companies))
+        errs.extend(lint.problems(c, profile.read_text(encoding="utf-8") if profile.exists() else "", companies))
         contact = (c.get("contacts") or [{}])[0]
         if (not contact.get("email") or contact.get("deliverability") not in ("verified", "likely", "guess")
                 or not public_url(contact.get("deliverability_source", ""))):
@@ -107,7 +107,7 @@ def apply_ticks(companies):
     by_slug = {c["slug"]: c for c in companies if c.get("slug")}
     ticks = {}
     fence = 0
-    for raw_line in f.read_text().splitlines():
+    for raw_line in f.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         backticks = re.match(r"`{3,}", line)
         if backticks:
@@ -149,8 +149,8 @@ def followup_due(c):
 def note_feedback(line):
     path = workspace_path("feedback.md")
     head = "# What I've told internzero\n\nEvery run reads this. Edit freely.\n\n"
-    text = path.read_text() if path.exists() else head
-    path.write_text(text + f"- {dt.date.today().isoformat()}: {line}\n")
+    text = path.read_text(encoding="utf-8") if path.exists() else head
+    path.write_text(text + f"- {dt.date.today().isoformat()}: {line}\n", encoding="utf-8")
 
 
 def legacy_events(c):
@@ -351,7 +351,7 @@ def next_contact(c):
 def write_pipeline(companies):
     cols = ["slug", "company", "status", "stage", "hq", "contact", "title", "email", "deliverability",
             "address_source", "next_contact", "sent_on", "followups_sent", "replied_on", "website"]
-    with workspace_path("pipeline.csv").open("w", newline="") as f:
+    with workspace_path("pipeline.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(cols)
         for c in companies:
@@ -412,7 +412,7 @@ def write_today(companies, *, valid=None, pending=()):
         L += ["## Waiting on reply", ""] + [f"- [ ] REPLIED {c['slug']}: {c['company']} (sent {c['sent_on']})" for c in waiting] + [""]
     if pending:
         L += ["## Checked actions without a matching record", "", *pending, ""]
-    workspace_path("today.md").write_text("\n".join(L))
+    workspace_path("today.md").write_text("\n".join(L), encoding="utf-8")
 
 
 def stats(companies):
