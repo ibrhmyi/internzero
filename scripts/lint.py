@@ -112,9 +112,16 @@ def note_date(record):
     return (record.get("_modified") or 0) / 1_000_000_000
 
 
-def similarity_tokens(body, facts):
-    return [token for unit in units(body, skip_greeting=False) if normalized(unit) not in facts
-            for token in words(unit)]
+def similarity_runs(body, facts):
+    tokens = []
+    for unit in units(body, skip_greeting=False):
+        if normalized(unit) in facts:
+            tokens.clear()
+            continue
+        for token in words(unit):
+            tokens.append(token)
+            if len(tokens) >= 10:
+                yield tuple(tokens[-10:])
 
 
 def unique_note(record, others, facts=()):
@@ -123,15 +130,13 @@ def unique_note(record, others, facts=()):
     company = record.get("company", "")
     subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
-    tokens = similarity_tokens(email["body"], facts)
-    runs = {tuple(tokens[i:i + 10]) for i in range(len(tokens) - 9)}
+    runs = set(similarity_runs(email["body"], facts))
     cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
     prior = [(date, c) for c in others if (date := note_date(c)) < cutoff]
     recent = sorted(prior, key=lambda item: item[0], reverse=True)[:3]
     for _, other in prior:
         note = other["email"]
-        tokens = similarity_tokens(note.get("body") or "", facts)
-        if any(tuple(tokens[i:i + 10]) in runs for i in range(len(tokens) - 9)):
+        if any(run in runs for run in similarity_runs(note.get("body") or "", facts)):
             return False
     for _, other in recent:
         note, name = other["email"], other.get("company", "")

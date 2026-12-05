@@ -26,6 +26,16 @@ def evaluate(case):
 
 
 class NoteFixtures(unittest.TestCase):
+    def test_similarity_does_not_join_words_across_the_skipped_intro(self):
+        intro = "I'm a CS student looking for a summer internship."
+        left = "one two three four five six"
+        right = "seven eight nine ten eleven"
+        with_intro = {"company": "Orbit", "email": {"subject": "Broken query",
+                      "body": f"Orbit shows {left}. {intro} {right}."}}
+        without_intro = {"company": "Quill", "email": {"subject": "Log retry",
+                         "body": f"Quill logs {left} {right}."}}
+        self.assertTrue(lint.unique_note(with_intro, [without_intro], {lint.normalized(intro)}))
+
     def test_reused_profile_intro_does_not_hide_other_shared_text(self):
         intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."
         detail = "Orbit saves failing queries as fixtures."
