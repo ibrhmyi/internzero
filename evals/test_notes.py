@@ -107,6 +107,18 @@ class NoteFixtures(unittest.TestCase):
         self.assertEqual(evaluate({**case, "profile": f"- {intro}"}), [])
         self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
 
+    def test_replacing_confirmed_intro_invalidates_drafts_with_old_details(self):
+        detail = "Orbit saves failing queries as fixtures."
+        old_intro = "I'm graduating in May 2028 and looking for a summer internship."
+        new_intro = "I'm graduating in May 2029 and looking for a fall internship."
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{old_intro}\nCould we talk for 15 minutes this week?"}
+        self.assertEqual(evaluate({**case, "profile": f"- {old_intro}"}), [])
+        self.assertEqual(evaluate({**case, "profile": f"- {new_intro}"}),
+                         ["claim without company or profile evidence"])
+        self.assertEqual(evaluate({**case, "profile": f"- {new_intro}",
+                                   "body": case["body"].replace(old_intro, new_intro)}), [])
+
     def test_abbreviated_school_name_stays_in_the_profile_intro(self):
         intro = "I'm at St. John's University, graduating in May 2028 and looking for a summer internship."
         detail = "Orbit saves failing queries as fixtures."

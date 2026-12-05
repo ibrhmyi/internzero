@@ -20,13 +20,18 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    settings, then restart the host to use their account quota. Do not look up API key values or
    change the environment yourself.
 3. Ask for a resume and one sentence about the work they want. Use the short internship introduction
-   already confirmed in their profile or supplied by the student, or propose one from their details and ask them to
-   confirm the exact wording in the same follow-up as any missing essentials or the first company.
+   already confirmed in their profile or supplied by the student. Otherwise, propose one from their
+   details and ask them to confirm the exact wording in the same follow-up as any missing essentials
+   or the first company.
    Save it as a standalone confirmed fact in `profile.md` and reuse it without asking again.
    Save the other confirmed facts there too:
    graduation date, availability, a small proof bank with real links, and a voice sample (their
    own sentence works). Note unknowns instead of guessing. Work authorization is optional logistics,
    never a targeting filter. Don't retain the original resume unless the student asks.
+   When graduation or internship availability changes, remove any introduction wording with the
+   old facts from `profile.md`. Ask the student to confirm an updated sentence once before saving
+   it in place of the old one. Update affected unsent drafts and follow the `write-note` readiness
+   steps again before presenting them as ready.
 4. Try one company they name first; aim for a draft in minutes. If they're already set up and want
    a daily queue, start at five first-time notes, never over ten. Check `do-not-contact.md` before
    researching or drafting, and honor skips in `feedback.md`. Read one company at a time.
