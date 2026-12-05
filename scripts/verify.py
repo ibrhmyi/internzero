@@ -143,7 +143,7 @@ def main():
     args = sys.argv[1:]
     path = build.workspace_path(".cache/mx.json")
     try:
-        cache = json.loads(path.read_text())
+        cache = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cache = {}
     counts = {}
@@ -160,7 +160,7 @@ def main():
             status = person["deliverability"]
             counts[status] = counts.get(status, 0) + 1
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cache, indent=1))
+    path.write_text(json.dumps(cache, indent=1), encoding="utf-8")
     print("contacts: " + (", ".join(f"{v} {k}" for k, v in sorted(counts.items())) or "none"))
 
 

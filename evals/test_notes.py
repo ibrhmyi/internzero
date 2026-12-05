@@ -53,7 +53,7 @@ class NoteFixtures(unittest.TestCase):
         self.assertEqual(evaluate(case), [])
 
     def test_twenty_good_notes_pass(self):
-        cases = json.loads((FIXTURES / "good.json").read_text())
+        cases = json.loads((FIXTURES / "good.json").read_text(encoding="utf-8"))
         self.assertEqual(len(cases), 20)
         self.assertEqual(len({case["body"] for case in cases}), 20)
         for case in cases:
@@ -97,7 +97,7 @@ class NoteFixtures(unittest.TestCase):
                                  ["claim without company or profile evidence"])
 
     def test_twenty_bad_notes_fail_for_the_expected_reasons(self):
-        cases = json.loads((FIXTURES / "bad.json").read_text())
+        cases = json.loads((FIXTURES / "bad.json").read_text(encoding="utf-8"))
         self.assertEqual(len(cases), 20)
         self.assertEqual(len({case["id"] for case in cases}), 20)
         for case in cases:
@@ -105,7 +105,7 @@ class NoteFixtures(unittest.TestCase):
                 self.assertEqual(evaluate(case), case["expected"])
 
     def test_profile_backed_artifact_claims_still_need_a_checked_link(self):
-        case = json.loads((FIXTURES / "bad-artifact.json").read_text())
+        case = json.loads((FIXTURES / "bad-artifact.json").read_text(encoding="utf-8"))
         self.assertEqual(evaluate(case), case["expected"])
         for assertion in ("I built", "I just made", "I already shipped", "I wrote",
                           "I had already built", "I'd already built", "I've recently built"):

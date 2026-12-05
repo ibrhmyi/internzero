@@ -28,10 +28,10 @@ class ConnectionsTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             build.save({"_path": path, "slug": "orbit", "contacts": [{"name": "Riley Test"}]})
             build.workspace_path("Connections.csv").write_text(
-                "Connection Date,Name,Profile URL\n"
+                "\ufeffConnection Date,Name,Profile URL\n"
                 "1 Jan 2027,Riley Test,https://example.org/in/riley\n"
                 "3 Jan 2027,Casey Test,https://example.org/in/casey\n"
-                "4 Jan 2027,Quinn Test,https://example.org/in/quinn\n", encoding="utf-8-sig",
+                "4 Jan 2027,Quinn Test,https://example.org/in/quinn\n", encoding="utf-8",
             )
             with (patch("sys.argv", ["connections.py", "orbit", "Casey Test"]),
                   patch("socket.getaddrinfo", side_effect=AssertionError("network access")),
