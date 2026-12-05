@@ -9,6 +9,7 @@
 Data and optional config.json live in ~/.internzero/, never in the checkout.
 """
 import csv, datetime as dt, json, re, sys
+from copy import deepcopy
 from pathlib import Path
 
 if __package__:
@@ -139,6 +140,26 @@ def note_feedback(line):
 
 def apply_action(c, kind, note=""):
     """Record an action the student already took; never deliver a note."""
+    if kind == "UNDO":
+        previous = c.pop("_undo", None)
+        if previous is not None:
+            for field, value in previous.items():
+                if value is None:
+                    c.pop(field, None)
+                else:
+                    c[field] = value
+        elif c.get("status") == "replied" and c.get("sent_on"):
+            c.pop("replied_on", None)
+            c["status"] = "sent"
+        else:
+            return False
+        save(c)
+        return True
+
+    fields = ("status", "skip_reason", "rewrite_note", "sent_on", "followups_sent", "replied_on")
+    if kind == "BOUNCED":
+        fields += ("contacts",)
+    previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
     if kind == "SKIP" and c.get("status") in ("ready", "research", "rewrite"):
@@ -147,9 +168,6 @@ def apply_action(c, kind, note=""):
     elif kind == "REWRITE" and c.get("status") in ("ready", "research"):
         c["status"], c["rewrite_note"] = "rewrite", note
         note_feedback(f"Asked to rewrite {c['company']}" + (f": {note}" if note else ""))
-    elif kind == "UNDO" and c.get("status") in ("skipped", "rewrite"):
-        c.pop("skip_reason", None)
-        c["status"] = "ready"
     elif kind == "SENT" and c.get("status") == "ready" and not problems(c):
         c["status"], c["sent_on"] = "sent", today
     elif kind == "FOLLOWUP" and followup_due(c):
@@ -161,12 +179,9 @@ def apply_action(c, kind, note=""):
         c["status"], c["replied_on"] = "replied", today
     elif kind == "CLOSE":
         c["status"] = "closed"
-    elif kind == "UNDO" and c.get("status") in ("sent", "replied", "closed"):
-        for k in ("sent_on", "replied_on", "followups_sent"):
-            c.pop(k, None)
-        c["status"] = "ready"
     else:
         return False
+    c["_undo"] = {field: value for field, value in previous.items() if value != c.get(field)}
     save(c)
     return True
 

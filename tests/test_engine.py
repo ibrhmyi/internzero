@@ -147,6 +147,7 @@ class WorkspaceTest(unittest.TestCase):
         company["_path"].parent.mkdir(parents=True)
         company.update(status="sent", sent_on=days_ago(3))
         self.assertIsNone(build.followup_due(company))
+
         company["sent_on"] = days_ago(4)
         self.assertEqual(build.followup_due(company)[0], 0)
         self.assertTrue(build.apply_action(company, "FOLLOWUP"))
@@ -157,6 +158,18 @@ class WorkspaceTest(unittest.TestCase):
         self.assertFalse(build.apply_action(company, "FOLLOWUP"))
         self.assertTrue(build.apply_action(company, "REPLIED"))
         self.assertIsNone(build.followup_due(company))
+
+    def test_undo_mistaken_reply_preserves_original_send_and_followups(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(6), followups_sent=[days_ago(2)])
+        self.assertTrue(build.apply_action(company, "REPLIED"))
+        reloaded = build.load()[0]
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        self.assertEqual(reloaded["status"], "sent")
+        self.assertEqual(reloaded["sent_on"], days_ago(6))
+        self.assertEqual(reloaded["followups_sent"], [days_ago(2)])
+        self.assertNotIn("replied_on", reloaded)
 
 
 class SignalsTest(unittest.TestCase):
