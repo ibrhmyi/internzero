@@ -187,6 +187,37 @@ class WorkspaceTest(unittest.TestCase):
             self.assertEqual({row["slug"]: row["status"] for row in csv.DictReader(rows)},
                              {"stale": "rewrite", "valid": "ready", "reported": "sent"})
 
+    def test_reported_send_after_ready_recheck_records_delivery_and_schedules_followups(self):
+        company = self.record("acme", "Unconfirmed product claim. Could we talk for 15 minutes this week?")
+        company["_path"].parent.mkdir(parents=True)
+        build.save(company)
+        with (patch.object(sys, "argv", ["build.py", "--recheck-ready"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        company = build.load()[0]
+        self.assertEqual(company["status"], "rewrite")
+        self.assertIs(company["ready_before"], True)
+
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "SENT"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+
+        self.assertIn("recorded: acme is now sent; follow-up 1 due", out.getvalue())
+        saved = build.load()[0]
+        self.assertEqual((saved["status"], saved["sent_on"]), ("sent", days_ago(0)))
+        self.assertFalse(build.apply_action(saved, "SENT"))
+        self.assertEqual([(event["kind"], event["date"], event["address"]) for event in saved["ledger_events"]],
+                         [("SENT", days_ago(0), "riley@example.org")])
+        saved["sent_on"] = days_ago(3)
+        self.assertIsNone(build.followup_due(saved))
+        saved["sent_on"] = days_ago(4)
+        self.assertEqual(build.followup_due(saved), (0, dt.date.today()))
+        self.assertTrue(build.apply_action(saved, "FOLLOWUP"))
+        saved["sent_on"] = days_ago(9)
+        self.assertIsNone(build.followup_due(saved))
+        saved["sent_on"] = days_ago(10)
+        self.assertEqual(build.followup_due(saved), (1, dt.date.today()))
+
     def test_build_reads_utf8_profile_under_non_utf8_locale(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)

@@ -29,7 +29,8 @@ They use Python 3.10 or newer and no packages. Run the commands below from the i
   After a separate founder's-eye review and the student's opener rewrite, use
   `python3 scripts/build.py mark <slug> READY` rather than editing the status by hand. The same
   gate runs before a ready note enters the queue. If the student reports a send for a ready
-  note that now fails lint, the build records the send with a warning.
+  note that now fails lint or was returned to draft by a recheck, the build records the send
+  with a warning if the note still fails.
   After updating the student's introduction, graduation date, or availability, run
   `python3 scripts/build.py --recheck-ready` to return failing READY notes to draft and refresh
   the local pipeline and queue.
