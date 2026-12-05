@@ -249,6 +249,16 @@ class WorkspaceTest(unittest.TestCase):
                         build.main()
                 self.assertEqual(build.load()[0]["status"], status)
 
+    def test_undo_of_skip_keeps_an_invalid_draft_out_of_ready(self):
+        company = self.record("acme", body="word " * 91)
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "SKIP"))
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual(build.load()[0]["status"], "rewrite")
+        self.assertNotIn("- [ ] SENT acme", (self.root / "today.md").read_text())
+
     def test_undo_still_saves_when_invalid_records_prevent_rendering(self):
         company, bad = self.record("acme"), self.record("bad")
         company["_path"].parent.mkdir(parents=True)

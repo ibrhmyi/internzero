@@ -181,6 +181,8 @@ def apply_action(c, kind, note=""):
             c["status"] = "sent"
         else:
             return False
+        if c.get("status") == "ready" and problems(c):
+            c["status"] = "rewrite"
         save(c)
         return True
 
