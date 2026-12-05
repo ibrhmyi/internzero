@@ -170,10 +170,16 @@ def legacy_events(c):
 LEDGER_MARKS = ("SENT", "FOLLOWUP", "REPLIED", "AUTO_REPLIED", "SKIP", "CALL", "INTERVIEW", "OA", "OFFER")
 MILESTONES = ("CALL", "INTERVIEW", "OA", "OFFER")
 REPLIES = ("REPLIED", "AUTO_REPLIED")
+TEAM_INBOXES = {"contact", "hello", "hi", "info", "team", "support", "jobs", "careers", "hiring",
+                "founder", "founders", "press", "sales"}
 
 
 def primary_address(c):
     return ((c.get("contacts") or [{}])[0].get("email") or "").strip().lower()
+
+
+def is_team_address(address):
+    return (address or "").split("@", 1)[0].strip().lower() in TEAM_INBOXES
 
 
 def reply_event(c, kind, today, history, address):
@@ -202,8 +208,10 @@ def send_event(c, kind, today, history):
         attribution = {key: first.get(key) for key in ("address", "person", "signal", "proof_rung")}
     else:
         rung = (c.get("email") or {}).get("proof_rung", 1)
-        attribution = {"address": primary_address(c) or None,
-                       "person": " ".join((primary.get("name") or "").casefold().split()) or None,
+        address = primary_address(c)
+        name = " ".join((primary.get("name") or "").casefold().split())
+        attribution = {"address": address or None,
+                       "person": name if name and not is_team_address(address) else None,
                        "signal": (c.get("signal") or {}).get("type"),
                        "proof_rung": rung if type(rung) is int and rung in (1, 2, 3) else None}
     return {"kind": kind, "date": today, **attribution}

@@ -31,7 +31,9 @@ def outreach(companies):
         for event_index, event in enumerate(events(company)):
             kind = event["kind"]
             if kind == "SENT":
-                person = (index, event["person"]) if event.get("person") else None
+                person = None
+                if event.get("person") and not build.is_team_address(event.get("address")):
+                    person = (index, event["person"])
                 thread = {"first": event, "emails": 1, "person": person, "auto": False}
                 by_send[event_index] = thread
                 threads.append(thread)
@@ -109,6 +111,7 @@ def funnel_card(funnel):
         "# Internzero funnel",
         "",
         f"All retained local records as of {dt.date.today().isoformat()}. Counts reflect reported outcomes.",
+        "Team inboxes count per email, not per person.",
         "",
         "| Term | Count | Definition |",
         "| --- | ---: | --- |",

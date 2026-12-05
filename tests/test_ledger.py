@@ -81,6 +81,20 @@ class LedgerTest(unittest.TestCase):
             self.assertEqual(ledger.summarize([company])["funnel"][mark], 0)
         self.assertEqual(company["status"], "auto_replied")
 
+    def test_team_inbox_counts_as_email_even_when_contact_has_a_person_name(self):
+        company = self.ready_company()
+        company["contacts"] = [self.contact(address="Founders@example.org")]
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertIsNone(company["ledger_events"][-1]["person"])
+        self.assertTrue(build.apply_action(company, "REPLIED"))
+        result = ledger.summarize(build.load())
+        overall = result["overall"]
+        self.assertEqual(overall["reply_rate_per_email"], 1)
+        self.assertEqual(overall["people_contacted"], 0)
+        self.assertEqual(overall["people_who_replied"], 0)
+        self.assertIsNone(overall["reply_rate_per_person"])
+        self.assertIn("Team inboxes count per email, not per person.", ledger.funnel_card(result["funnel"]))
+
     def test_email_and_person_denominators_and_separate_auto_responses(self):
         companies = [{"ledger_events": [
             {"kind": "SENT", "date": "2026-01-01", "person": "riley", "signal": "role", "proof_rung": 1},

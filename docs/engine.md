@@ -59,8 +59,8 @@ Recency uses the ready timestamp, falling back to the record's modification time
   Save screened companies if they should count; a discovery result alone isn't a screened record.
 - The email-rate denominator includes every reported first note and follow-up, even bounced
   mail. One thread can contribute at most one human reply. The person rate deduplicates the
-  recorded name within a company; threads with no recorded name are excluded from that rate and
-  counted separately. Automatic responses count separately even when a human responds later.
+  recorded name within a company; team inboxes and threads with no recorded name are excluded
+  from that rate and counted separately. Automatic responses count separately even when a human responds later.
   Time to reply is the median calendar days between first-send and first-human-reply recording;
   report events promptly, since delayed recording can skew it.
 - A first note snapshots its signal type, recipient name and `email.proof_rung` (1 by default).
