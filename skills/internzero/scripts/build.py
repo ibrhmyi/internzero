@@ -160,7 +160,14 @@ def apply_ticks(companies):
     by_slug = {c["slug"]: c for c in companies if c.get("slug")}
     ticks = {}
     fence = 0
-    for raw_line in f.read_text(encoding="utf-8").splitlines():
+    lines = f.read_text(encoding="utf-8").splitlines()
+    queue_date = None
+    if lines and lines[0].startswith("# internzero: "):
+        try:
+            queue_date = dt.datetime.strptime(lines[0], "# internzero: %A %d %B %Y").date()
+        except ValueError:
+            pass
+    for raw_line in lines:
         line = raw_line.strip()
         backticks = re.match(r"`{3,}", line)
         if backticks:
@@ -183,7 +190,8 @@ def apply_ticks(companies):
     for (kind, slug), line in ticks.items():
         if slug not in by_slug:
             pending.append(line)
-        elif apply_action(by_slug[slug], kind, companies=companies):
+        elif apply_action(by_slug[slug], kind, companies=companies,
+                          sent_date=queue_date if kind == "SENT" else None):
             done.append(f"{kind} {slug}")
     return done, pending
 
@@ -288,7 +296,7 @@ def undo_legacy_reply(c):
     c["status"] = status
 
 
-def apply_action(c, kind, note="", *, companies=None):
+def apply_action(c, kind, note="", *, companies=None, sent_date=None):
     """Record an action the student already took; never deliver a note."""
     if companies is None and kind in ("READY", "SENT", "UNDO"):
         companies = load()
@@ -335,7 +343,7 @@ def apply_action(c, kind, note="", *, companies=None):
     fields = ("status", "skip_reason", "rewrite_note", "ready_on", "ready_before", "sent_on",
               "followups_sent", "replied_on")
     previous = {field: deepcopy(c.get(field)) for field in fields}
-    today = dt.date.today().isoformat()
+    today = (sent_date if kind == "SENT" and sent_date is not None else dt.date.today()).isoformat()
     note = (note or "").strip()[:500]
     company = c.get("company") or c.get("slug")
     history = c["ledger_events"] if "ledger_events" in c else legacy_events(c)

@@ -517,6 +517,21 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
         self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text(encoding="utf-8"))
 
+    def test_checked_send_uses_queue_date_or_falls_back_to_import_date(self):
+        sent_date = dt.date.today() - dt.timedelta(days=5)
+        for heading, expected in ((f"# internzero: {sent_date:%A %d %B %Y}", sent_date.isoformat()),
+                                  ("# internzero: unknown", days_ago(0)),
+                                  ("", days_ago(0))):
+            with self.subTest(heading=heading):
+                company = self.record("acme")
+                build.save(company)
+                (self.root / "today.md").write_text(f"{heading}\n- [x] SENT acme\n", encoding="utf-8")
+                with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+                    build.main()
+                saved = build.load()[0]
+                self.assertEqual(saved["sent_on"], expected)
+                self.assertEqual(saved["ledger_events"][0]["date"], expected)
+
     def test_checked_line_in_a_draft_is_not_recorded_as_an_action(self):
         acme = self.record("acme")
         other = self.record("other")
