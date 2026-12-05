@@ -110,7 +110,7 @@ def problems(c):
 
 
 # ---------- recording what the person did ----------
-TICK = re.compile(r"^- \[[xX]\] (SENT|FOLLOWUP|REPLIED|CLOSE) ([a-z0-9-]+)")
+TICK = re.compile(r"^- \[[xX]\] (SENT|FOLLOWUP|REPLIED|CLOSE) (.+?)(?=: |$)")
 
 
 def apply_ticks(companies):
@@ -118,10 +118,10 @@ def apply_ticks(companies):
     if not f.exists():
         return [], []
     by_slug = {c["slug"]: c for c in companies if c.get("slug")}
-    ticks = []
+    ticks = {}
     fence = 0
-    for line in f.read_text().splitlines():
-        line = line.strip()
+    for raw_line in f.read_text().splitlines():
+        line = raw_line.strip()
         backticks = re.match(r"`{3,}", line)
         if backticks:
             length = backticks.end()
@@ -134,16 +134,18 @@ def apply_ticks(companies):
             continue
         m = TICK.match(line)
         if m:
-            ticks.append(m.groups())
+            ticks.setdefault(m.groups(), raw_line)
     unmatched = sorted({slug for _, slug in ticks if slug not in by_slug})
     if unmatched:
-        print("Warning: today.md left unchanged; checked actions have no record for: " + ", ".join(unmatched))
-        return [], [f"{kind} {slug}" for kind, slug in ticks]
+        print("Warning: checked actions have no record for: " + ", ".join(unmatched))
     done = []
-    for kind, slug in dict.fromkeys(ticks):
-        if apply_action(by_slug[slug], kind):
+    pending = []
+    for (kind, slug), line in ticks.items():
+        if slug not in by_slug:
+            pending.append(line)
+        elif apply_action(by_slug[slug], kind):
             done.append(f"{kind} {slug}")
-    return done, []
+    return done, pending
 
 
 def followup_due(c):
@@ -259,7 +261,7 @@ def block(text):
     return f"{fence}\n{text}\n{fence}"
 
 
-def write_today(companies, *, valid=None):
+def write_today(companies, *, valid=None, pending=()):
     eligible = valid if valid is not None else [c for c in companies if not problems(c)]
     ready = sorted([c for c in eligible if c.get("status") == "ready"], key=queue_order)
     limit = max(0, min(10, int(config().get("daily_limit", 5))))
@@ -300,6 +302,8 @@ def write_today(companies, *, valid=None):
     waiting = [c for c in eligible if c.get("status") == "sent" and not followup_due(c)]
     if waiting:
         L += ["## Waiting on reply", ""] + [f"- [ ] REPLIED {c['slug']}: {c['company']} (sent {c['sent_on']})" for c in waiting] + [""]
+    if pending:
+        L += ["## Checked actions without a matching record", "", *pending, ""]
     workspace_path("today.md").write_text("\n".join(L))
 
 
@@ -340,7 +344,7 @@ def main():
         for action in recorded:
             print("recorded", action)
         action = f"{kind} {slug}"
-        ok = action not in recorded and action not in pending and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
+        ok = action not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
         if not ok:
             print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
         else:
@@ -356,8 +360,7 @@ def main():
             print(msg)
         valid = valid_records(companies)
         write_pipeline(valid)
-        if not pending:
-            write_today(companies, valid=valid)
+        write_today(companies, valid=valid, pending=pending)
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "stats":
         print(json.dumps(stats(load()), indent=1))
@@ -373,9 +376,8 @@ def main():
     workspace_path(".").mkdir(parents=True, exist_ok=True)
     valid = valid_records(companies)
     write_pipeline(valid)
-    if not pending:
-        write_today(companies, valid=valid)
-        print(f"{len(valid)} companies · today.md written")
+    write_today(companies, valid=valid, pending=pending)
+    print(f"{len(valid)} companies · today.md written")
 
 
 if __name__ == "__main__":
