@@ -141,6 +141,9 @@ def check(company, cache):
 
 def main():
     args = sys.argv[1:]
+    if any(arg in ("-h", "--help") for arg in args):
+        print(__doc__.strip())
+        return
     path = build.workspace_path(".cache/mx.json")
     try:
         cache = json.loads(path.read_text(encoding="utf-8"))

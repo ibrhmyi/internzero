@@ -459,6 +459,9 @@ def valid_records(companies, *, recheck_ready=False):
 
 
 def main():
+    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
+        print(__doc__.strip())
+        return
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
         slug, kind = sys.argv[2], sys.argv[3].upper()

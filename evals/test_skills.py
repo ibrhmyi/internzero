@@ -149,6 +149,22 @@ class SkillEval(unittest.TestCase):
                                             encoding="utf-8", timeout=10)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_script_help_never_writes_workspace_files(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            home = Path(scratch)
+            workspace = home / ".internzero"
+            workspace.mkdir()
+            (workspace / "config.json").write_text("invalid JSON", encoding="utf-8")
+            env = dict(os.environ, HOME=scratch, USERPROFILE=scratch, PYTHONDONTWRITEBYTECODE="1")
+            for script in sorted((ENGINE / "scripts").glob("*.py")):
+                for flag in ("--help", "-h"):
+                    with self.subTest(script=script.name, flag=flag):
+                        result = subprocess.run([sys.executable, str(script), flag], cwd=home, env=env,
+                                                capture_output=True, encoding="utf-8", timeout=10)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        self.assertTrue(result.stdout.strip())
+                        self.assertEqual(list(workspace.iterdir()), [workspace / "config.json"])
+
     def test_supported_prompts_trigger_exactly_one_skill(self):
         descriptions = {path.parent.name: metadata(path)[0]["description"] for path in self.paths}
         self.assertEqual(set(TRIGGERS), EXPECTED)

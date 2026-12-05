@@ -51,6 +51,9 @@ def norm(s):
 
 
 def main():
+    if any(option in ("-h", "--help") for option in sys.argv[1:]):
+        print(__doc__.strip())
+        return
     cfg = build.config()
     d = cfg.get("discover", {})
     where = [w.strip().lower() for w in (arg("--where") or ",".join(d.get("where", []))).split(",") if w.strip()]

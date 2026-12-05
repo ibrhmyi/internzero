@@ -240,6 +240,9 @@ def keywords_default():
 
 def main():
     a = sys.argv[1:]
+    if any(arg in ("-h", "--help") for arg in a):
+        print(__doc__.strip())
+        return
     if len(a) >= 2 and a[0] == "detect":
         print(json.dumps(detect(a[1]) or find(a[1])))
         return
