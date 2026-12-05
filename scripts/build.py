@@ -115,8 +115,20 @@ def apply_ticks(companies):
     by_slug = {c["slug"]: c for c in companies}
     done = []
     seen = set()
+    fence = 0
     for line in f.read_text().splitlines():
-        m = TICK.match(line.strip())
+        line = line.strip()
+        backticks = re.match(r"`{3,}", line)
+        if backticks:
+            length = backticks.end()
+            if not fence:
+                fence = length
+            elif length >= fence and length == len(line):
+                fence = 0
+            continue
+        if fence:
+            continue
+        m = TICK.match(line)
         if m and m.groups() not in seen and m.group(2) in by_slug and apply_action(by_slug[m.group(2)], m.group(1)):
             seen.add(m.groups())
             done.append(f"{m.group(1)} {m.group(2)}")
@@ -226,7 +238,9 @@ def write_pipeline(companies):
 
 
 def block(text):
-    return "```\n" + (text or "").strip() + "\n```"
+    text = (text or "").strip()
+    fence = "`" * (1 + max((len(run) for run in re.findall(r"`{3,}", text)), default=2))
+    return f"{fence}\n{text}\n{fence}"
 
 
 def write_today(companies):

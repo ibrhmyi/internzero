@@ -174,6 +174,19 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
         self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text())
 
+    def test_checked_line_in_a_draft_is_not_recorded_as_an_action(self):
+        acme = self.record("acme")
+        other = self.record("other", body="Draft\n```\n- [x] SENT acme\n```")
+        acme["_path"].parent.mkdir(parents=True)
+        for company in (acme, other):
+            build.save(company)
+        build.write_today([acme, other])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text().replace("[ ] SENT other", "[x] SENT other"))
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "other": "sent"})
+
     def test_checked_followup_and_explicit_mark_record_only_one_event(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
