@@ -1,16 +1,57 @@
 # internzero
 
-An agent skill for CS students looking for an internship at a startup that hasn't posted the role.
-The skill pack can guide research and drafting with the local engine. Before marking a note
-ready, run the deterministic note check, get a separate founder's-eye review, and rewrite
-the opening in your own words.
+| Screened | Skipped | Sent | Replies | Calls | Interviews | Offers |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |
 
-From a local checkout, list the skill without installing it (Node.js 22.20 or newer):
+This stays empty until Ibrahim fills it from his local ledger.
 
-```sh
-npx skills add . --list
-```
+**Install:** `npx skills add ibrhmyi/internzero` ([Claude Code, Codex, and Cursor setup](docs/install.md)).
 
-See [AGENTS.md](AGENTS.md) for the spec and [CONTRIBUTING.md](CONTRIBUTING.md) for local checks.
-Keep the source checkout available for the [Python engine](docs/engine.md).
-Keep your Gmail connector on “ask before sending.” internzero only prepares drafts.
+**Try it on one startup tonight:** “Here's my résumé. Help me find one small thing I could build for [startup] and draft a note I can review.”
+
+![Terminal demo with fictional companies: from saved research to ready drafts, with nothing sent](examples/persona/demo.gif)
+
+[Read the fictional example and rerun the demo](examples/persona/README.md).
+
+## What you get
+
+*Draft launch copy — feature claims and comparisons below are pending Ibrahim's approval.*
+
+- A short list of startups with a dated reason to reach out.
+- A named contact with a source and confidence label for their address.
+- A small proof idea tied to the company's product and a note in your voice.
+- Private drafts and a warm-intro check. You decide whether to contact anyone.
+- A local ledger for the outcomes you report.
+
+## How it differs
+
+| Tool | What it's for |
+| --- | --- |
+| **internzero** | CS students approaching a startup before it posts a role, with a small piece of student-owned work. |
+| [career-ops Gambit](https://github.com/career-ops-hq/career-ops/blob/main/modes/gambit.md) | Researching a company and pitching a role that it hasn't posted. |
+| [Backdoor](https://backdoorai.app) | A paid founder outreach workflow with tools for delivering notes. |
+| Auto-apply bots, such as [AIHawk](https://github.com/feder-cr/Jobs_Applier_AI_Agent) | Filling or submitting applications for posted jobs. |
+
+For posted roles and application tracking, see [career-ops](https://github.com/career-ops-hq/career-ops)
+or [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search).
+
+## What it never does
+
+It never contacts anyone for you. If you use a Gmail connector, keep it on **“ask before sending.”**
+See [What internzero will never do](docs/never.md).
+
+[Got the internship?](https://github.com/ibrhmyi/internzero/issues/new?template=got-the-internship.md)
+Share what helped, without publishing anyone's contact details.
+
+## Skills
+
+- [internzero](skills/internzero/SKILL.md): Set up your profile and pick the next step.
+- [find-startups](skills/find-startups/SKILL.md): Find companies with dated signals.
+- [founder-email](skills/founder-email/SKILL.md): Pick the right recipient and check address provenance.
+- [write-note](skills/write-note/SKILL.md): Draft and check a short note.
+- [proof](skills/proof/SKILL.md): Pick a small idea or check a student-owned artifact.
+- [warm-paths](skills/warm-paths/SKILL.md): Check your own connections and draft an introduction.
+- [replies](skills/replies/SKILL.md): Turn a response you share into one draft next step.
+
+[MIT license](LICENSE)
