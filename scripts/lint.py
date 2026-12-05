@@ -28,8 +28,12 @@ CALL_ASK = re.compile(
     r"|(?:do you have|would you have) 15 minutes (?:to talk|for a call)) this week\?", re.I,
 )
 IDEA = re.compile(r"^(?:i could |i would start by |i'd start by |one idea is to )", re.I)
-STUDENT_CLAIM = re.compile(r"\b(?:i (?:am|built|made|wrote|shipped|led|have|graduate|implemented|created|developed)"
-                           r"|i'm|i've|my (?:work|project|tool|graduation))\b")
+STUDENT_CLAIM = re.compile(
+    r"\b(?:i (?:(?:also|already|currently|now|previously|still) )?"
+    r"(?:am|build|built|contribute|contributed|create|created|develop|developed|graduate|graduated|have|"
+    r"implement|implemented|lead|led|made|maintain|maintained|make|manage|managed|ran|run|ship|shipped|"
+    r"study|studied|was|work|worked|write|wrote)|i'm|i've|my (?:work|project|tool|graduation))\b"
+)
 LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}(?:/[^\s<>]*)?(?![\w.]))", re.I)
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)

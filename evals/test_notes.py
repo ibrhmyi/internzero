@@ -48,6 +48,19 @@ class NoteFixtures(unittest.TestCase):
             with self.subTest(subject=case["subject"]):
                 self.assertEqual(evaluate(case), [])
 
+    def test_first_person_assertions_in_subject_or_idea_need_profile_evidence(self):
+        detail = "Orbit's CLI saves failing queries as fixtures."
+        ask = "Could we talk for 15 minutes this week?"
+        for verb in ("maintain", "run", "wrote", "created", "shipped", "lead"):
+            claim = f"I {verb} a parser"
+            idea = f"I could add an example because {claim}."
+            subject_case = {"detail": detail, "subject": claim, "body": f"{detail} {ask}"}
+            idea_case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail} {idea} {ask}"}
+            for case, fact in ((subject_case, claim), (idea_case, idea)):
+                with self.subTest(verb=verb, subject=case["subject"]):
+                    self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
+                    self.assertEqual(evaluate({**case, "profile": f"- {fact}"}), [])
+
     def test_twenty_bad_notes_fail_for_the_expected_reasons(self):
         cases = json.loads((FIXTURES / "bad.json").read_text())
         self.assertEqual(len(cases), 20)
