@@ -34,10 +34,11 @@ class ProofTest(unittest.TestCase):
             self.assertEqual(saved["ledger_events"][-1]["address"], "riley@example.org")
             self.assertTrue(saved["email"]["artifact_check"]["working"])
 
-    def test_check_records_only_a_successful_guarded_response_without_reading_body(self):
+    def test_check_records_guarded_response_without_reading_non_html_body(self):
         url = "https://example.org/orbit/issues/7"
         artifact = {"proof_rung": 3, "artifact_url": url}
         response = MagicMock(status=200)
+        response.headers = {"Content-Type": "application/pdf"}
         response.geturl.return_value = url
         with patch.object(signals.urllib.request, "build_opener") as opener:
             open_url = opener.return_value.open
@@ -79,8 +80,26 @@ class ProofTest(unittest.TestCase):
             response = request.return_value.__enter__.return_value
             response.status = 200
             response.geturl.return_value = url
+            response.headers = {"Content-Type": "text/html; charset=UTF-8"}
+            response.read.return_value = b"<h1>Issue 7</h1><code>&lt;input type=password&gt;</code>"
             self.assertTrue(proof.check_artifact(artifact))
+            response.read.assert_called_once_with(64 * 1024)
         self.assertEqual(artifact["artifact_check"]["final_url"], url)
+
+    def test_direct_200_with_a_password_field_is_not_a_working_artifact(self):
+        url = "https://example.org/orbit/auth/issues/7"
+        artifact = {"proof_rung": 3, "artifact_url": url}
+        bodies = (b'<input type="password">', b"<INPUT NAME=pwd TyPe='PASSWORD'/>", b"<input type=password>")
+        with patch.object(signals, "open_public") as request:
+            response = request.return_value.__enter__.return_value
+            response.status = 200
+            response.geturl.return_value = url
+            response.headers = {"Content-Type": "text/html"}
+            for body in bodies:
+                with self.subTest(body=body):
+                    response.read.return_value = body
+                    self.assertFalse(proof.check_artifact(artifact))
+                    self.assertFalse(artifact["artifact_check"]["working"])
 
     def test_reported_send_keeps_proof_rung_and_queue_only_uses_locally_checked_links(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp) / ".internzero"):
