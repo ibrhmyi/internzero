@@ -1,0 +1,9 @@
+{
+  "name": "internzero",
+  "version": "0.1.0",
+  "description": "An agent skill for CS students looking for unposted startup internships.",
+  "author": {
+    "name": "Ibrahim"
+  },
+  "license": "MIT"
+}

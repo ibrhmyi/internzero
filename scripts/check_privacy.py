@@ -1,0 +1,56 @@
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+
+EMAIL = re.compile(
+    rb"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+    rb"((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+|localhost)"
+    rb"(?![a-z0-9_-]|\.[a-z0-9_.-])",
+    re.IGNORECASE,
+)
+RESERVED = (b"example.com", b"example.net", b"example.org", b"example", b"invalid", b"test", b"localhost")
+
+
+def git(*args):
+    return subprocess.check_output(("git", *args))
+
+
+def has_non_reserved_email(data):
+    for match in EMAIL.finditer(data):
+        domain = match[1].lower()
+        if not any(domain == suffix or domain.endswith(b"." + suffix) for suffix in RESERVED):
+            return True
+    return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Reject email addresses on non-reserved domains.")
+    parser.add_argument("--all", action="store_true", help="scan all tracked index entries")
+    args = parser.parse_args()
+    changed = None if args.all else set(
+        git("diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z").split(b"\0")
+    )
+    rejected = 0
+    for entry in git("ls-files", "--stage", "-z").split(b"\0"):
+        if not entry:
+            continue
+        metadata, path = entry.split(b"\t", 1)
+        mode, blob, stage = metadata.split()
+        if stage != b"0" or mode == b"160000" or (changed is not None and path not in changed):
+            continue
+        contents = git("cat-file", "blob", blob.decode("ascii"))
+        if has_non_reserved_email(path) or has_non_reserved_email(contents):
+            label = os.fsdecode(EMAIL.sub(b"[address redacted]", path))
+            print(f"{label!r}: non-reserved email address (redacted)", file=sys.stderr)
+            rejected += 1
+    if rejected:
+        return 1
+    print("Privacy check passed: no non-reserved email addresses found.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

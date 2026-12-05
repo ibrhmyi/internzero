@@ -1,0 +1,44 @@
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+CHECK = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "check_privacy.py"
+
+
+class PrivacyCheckTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "--quiet")
+        self.fixture = self.root / "fixture.md"
+
+    def git(self, *args):
+        return subprocess.run(("git", *args), cwd=self.root, check=True, capture_output=True)
+
+    def scan(self, *args):
+        return subprocess.run(
+            (sys.executable, str(CHECK), *args), cwd=self.root, capture_output=True, text=True
+        )
+
+    def test_accepts_reserved_domains_in_the_index_not_the_worktree(self):
+        self.fixture.write_text("one@EXAMPLE.com two@mx.example.org three@startup.test\n")
+        self.git("add", "fixture.md")
+        self.fixture.write_text("person@" + "unreserved.dev")
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rejects_non_reserved_domains_without_echoing_the_address(self):
+        address = "person@" + "example.com.unreserved.dev"
+        self.fixture.write_text("Contact " + address + ".")
+        self.git("add", "fixture.md")
+        self.fixture.write_text("person@example.com")
+        for args in ((), ("--all",)):
+            with self.subTest(args=args):
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("'fixture.md': non-reserved email address", result.stderr)
+                self.assertNotIn(address, result.stderr)
