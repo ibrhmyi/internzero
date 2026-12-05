@@ -26,6 +26,20 @@ def evaluate(case):
 
 
 class NoteFixtures(unittest.TestCase):
+    def test_reused_profile_intro_does_not_hide_other_shared_text(self):
+        intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."
+        detail = "Orbit saves failing queries as fixtures."
+        prior_detail = "Quill lists retry attempts by job."
+        idea = "I could write a local replay fixture to make it easier to spot missing query results."
+        ask = "Could we talk for 15 minutes this week?"
+        prior = {"company": "Quill", "subject": "Job retries",
+                 "body": f"{prior_detail}\n{intro}\nOne idea is to sample retry logs.\nCan we chat for 15 minutes this week?"}
+        case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail}\n{intro}\n{idea}\n{ask}",
+                "profile": f"- {intro}", "others": [prior]}
+        self.assertEqual(evaluate(case), [])
+        prior["body"] = f"{prior_detail}\n{intro}\n{idea}\nCan we chat for 15 minutes this week?"
+        self.assertEqual(evaluate(case), ["note too similar to another note"])
+
     def test_student_internship_intro_uses_confirmed_profile_wording(self):
         detail = "Orbit's CLI saves failing queries as fixtures."
         intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."

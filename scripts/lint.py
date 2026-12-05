@@ -58,9 +58,9 @@ def has_student_claim(text):
     return bool(STUDENT_CLAIM.search(CONDITIONAL_VERB.sub(" ", text)))
 
 
-def units(body):
+def units(body, *, skip_greeting=True):
     lines = body.strip().splitlines()
-    if lines and GREETING.fullmatch(lines[0].strip()):
+    if skip_greeting and lines and GREETING.fullmatch(lines[0].strip()):
         lines.pop(0)
     return [part.strip() for line in lines
             for part in re.split(r"(?<=[.!?])\s+", line.strip()) if part.strip()]
@@ -99,20 +99,25 @@ def note_date(record):
     return (record.get("_modified") or 0) / 1_000_000_000
 
 
-def unique_note(record, others):
+def similarity_tokens(body, facts):
+    return [token for unit in units(body, skip_greeting=False) if normalized(unit) not in facts
+            for token in words(unit)]
+
+
+def unique_note(record, others, facts=()):
     email = record["email"]
     opener = next(iter(units(email["body"])), "")
     company = record.get("company", "")
     subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
-    tokens = words(email["body"])
+    tokens = similarity_tokens(email["body"], facts)
     runs = {tuple(tokens[i:i + 10]) for i in range(len(tokens) - 9)}
     cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
     prior = [(date, c) for c in others if (date := note_date(c)) < cutoff]
     recent = sorted(prior, key=lambda item: item[0], reverse=True)[:3]
     for _, other in prior:
         note = other["email"]
-        tokens = words(note.get("body") or "")
+        tokens = similarity_tokens(note.get("body") or "", facts)
         if any(tuple(tokens[i:i + 10]) in runs for i in range(len(tokens) - 9)):
             return False
     for _, other in recent:
@@ -210,7 +215,7 @@ def problems(record, profile, companies=()):
 
     others = [c for c in companies if c.get("slug") != record.get("slug")
               and (c.get("email") or {}).get("body") and (c.get("email") or {}).get("subject")]
-    if not unique_note(record, others):
+    if not unique_note(record, others, facts):
         errors.append("note too similar to another note")
     return errors
 
