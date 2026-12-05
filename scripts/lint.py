@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check a draft against local evidence and other notes: python3 scripts/lint.py <slug>."""
 import argparse
+import datetime as dt
 import re
 import urllib.parse
 
@@ -70,6 +71,16 @@ def pattern(text, company):
     return words(text)
 
 
+def note_date(record):
+    if record.get("ready_on"):
+        try:
+            date = dt.datetime.fromisoformat(record["ready_on"].removesuffix("Z"))
+            return (date if date.tzinfo else date.replace(tzinfo=dt.timezone.utc)).timestamp()
+        except ValueError:
+            pass
+    return record.get("_modified", 0) / 1_000_000_000
+
+
 def unique_note(record, others):
     email = record["email"]
     opener = next(iter(units(email["body"])), "")
@@ -78,14 +89,15 @@ def unique_note(record, others):
     first = opener_pattern(opener, company)
     tokens = words(email["body"])
     runs = {tuple(tokens[i:i + 10]) for i in range(len(tokens) - 9)}
-    prior = [c for c in others if not record.get("ready_on") or (c.get("ready_on") or "") < record["ready_on"]]
-    recent = sorted(prior, key=lambda c: (c.get("ready_on") or "", c.get("_modified", 0)), reverse=True)[:3]
+    cutoff = note_date(record) if record.get("ready_on") else float("inf")
+    prior = [(note_date(c), c) for c in others]
+    recent = sorted((item for item in prior if item[0] < cutoff), key=lambda item: item[0], reverse=True)[:3]
     for other in others:
         note = other["email"]
         tokens = words(note.get("body") or "")
         if any(tuple(tokens[i:i + 10]) in runs for i in range(len(tokens) - 9)):
             return False
-    for other in recent:
+    for _, other in recent:
         note, name = other["email"], other.get("company", "")
         if subject == subject_pattern(note.get("subject") or "", name):
             return False
