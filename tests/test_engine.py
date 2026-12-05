@@ -548,6 +548,24 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual({c["slug"]: c["status"] for c in build.load()},
                          {"acme": "ready", "other": "sent", "sent": "sent"})
 
+    def test_queue_withholds_followup_to_contact_verify_marked_invalid(self):
+        company, other = (self.record(slug) for slug in ("acme", "other"))
+        company.update(status="sent", sent_on=days_ago(4), followups=["Private follow-up draft."])
+        other.update(status="sent", sent_on=days_ago(4))
+        company["contacts"].append({"name": "Casey Test", "email": "casey@example.org",
+                                    "email_source": "https://example.org"})
+        with patch.object(signals, "page_emails", return_value=["casey@example.org"]), \
+                patch.object(verify, "has_mx", return_value=True):
+            self.assertTrue(verify.check(company, {}))
+        self.assertEqual(company["contacts"][0]["deliverability"], "invalid")
+        build.write_today([company, other])
+        output = (self.root / "today.md").read_text(encoding="utf-8")
+        self.assertIn("1 follow-ups due", output)
+        self.assertIn("- [ ] FOLLOWUP other", output)
+        self.assertNotIn("FOLLOWUP acme", output)
+        self.assertNotIn("Private follow-up draft.", output)
+        self.assertIn("Review next contact: Casey Test.", output)
+
     def test_checked_followup_and_explicit_mark_record_only_one_event(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)

@@ -128,7 +128,7 @@ def problems(c, *, companies=(), check_review=True):
         ignored.update(("email", "followups"))
     if PLACEHOLDER.search(json.dumps({k: v for k, v in c.items() if k not in ignored})):
         errs.append("placeholder text left in")
-    if c.get("status") == "sent":
+    if c.get("status") == "sent" and not invalid_primary(c):
         first_pending = len(c.get("followups_sent", []))
         pending = c.get("followups", [])[first_pending:len(FOLLOWUP_DAYS)]
         if any(PLACEHOLDER.search(text) for text in pending):
@@ -237,6 +237,10 @@ TEAM_INBOXES = {"contact", "hello", "hi", "info", "team", "support", "jobs", "ca
 
 def primary_address(c):
     return ((c.get("contacts") or [{}])[0].get("email") or "").strip().lower()
+
+
+def invalid_primary(c):
+    return (c.get("contacts") or [{}])[0].get("deliverability") == "invalid"
 
 
 def is_team_address(address):
@@ -450,7 +454,14 @@ def write_today(companies, *, valid=None, pending=()):
     today = dt.date.today().isoformat()
     recorded_today = sum(c.get("sent_on") == today for c in companies)
     ready = ready[:max(0, limit - recorded_today)]
-    due = [(c, *followup_due(c)) for c in sorted(eligible, key=queue_order) if followup_due(c)]
+    due = []
+    blocked = []
+    for c in sorted(eligible, key=queue_order):
+        if (followup := followup_due(c)) is not None:
+            if invalid_primary(c):
+                blocked.append(c)
+            else:
+                due.append((c, *followup))
     n = lambda s: sum(1 for c in companies if c.get("status", "research") == s)
     contacted = sum(bool(c.get("sent_on")) for c in companies)
     L = [f"# internzero: {dt.date.today():%A %d %B %Y}", "",
@@ -465,6 +476,13 @@ def write_today(companies, *, valid=None, pending=()):
             text = c.get("followups", [])[i] if len(c.get("followups", [])) > i else ""
             L += [f"- [ ] FOLLOWUP {c['slug']}: {c['company']}, follow-up {i + 1} to {p['name']} ({p.get('email', '')})",
                   "", block(text or "(write a one-line follow-up with a new detail)"), ""]
+    if blocked:
+        L += ["## Follow-ups withheld", ""]
+        for c in blocked:
+            person = next_contact(c)
+            suggestion = f"Review next contact: {person['name']}." if person else "Research another contact."
+            L += [f"- {c['company']}: the original address is invalid. {suggestion}"]
+        L.append("")
     if ready:
         L += ["## Ready notes", ""]
     for c in ready:
