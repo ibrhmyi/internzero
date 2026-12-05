@@ -55,6 +55,32 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(saved["ledger_events"][-1]["address"], "casey@example.org")
         self.assertEqual(ledger.summarize([saved])["by_signal"]["role"]["human_replies"], 1)
 
+    def test_repeated_undo_removes_only_the_matching_event_after_each_reload(self):
+        company = self.ready_company()
+        for mark in ("SENT", "AUTO_REPLIED", "REPLIED", "CALL", "OFFER", "CLOSE"):
+            self.assertTrue(build.apply_action(company, mark))
+        for mark in ("CLOSE", "OFFER", "CALL", "REPLIED", "AUTO_REPLIED", "SENT"):
+            saved = build.load()[0]
+            self.assertTrue(build.apply_action(saved, "UNDO"), mark)
+            result = ledger.summarize([saved])
+            self.assertNotIn(mark, [event["kind"] for event in ledger.events(saved)])
+            if mark == "CLOSE":
+                self.assertEqual(result["funnel"]["Offers"], 1)
+            if mark == "REPLIED":
+                self.assertEqual(result["funnel"]["Human replies"], 0)
+                self.assertEqual(result["overall"]["automatic_replies"], 1)
+        self.assertFalse(build.apply_action(build.load()[0], "UNDO"))
+
+    def test_repeated_undo_also_clears_a_reply_with_only_the_old_single_snapshot(self):
+        company = self.ready_company()
+        for mark in ("SENT", "AUTO_REPLIED", "REPLIED", "CALL"):
+            self.assertTrue(build.apply_action(company, mark))
+        company.pop("_undo_history")
+        for mark in ("Calls", "Human replies"):
+            self.assertTrue(build.apply_action(company, "UNDO"))
+            self.assertEqual(ledger.summarize([company])["funnel"][mark], 0)
+        self.assertEqual(company["status"], "auto_replied")
+
     def test_email_and_person_denominators_and_separate_auto_responses(self):
         companies = [{"ledger_events": [
             {"kind": "SENT", "date": "2026-01-01", "person": "riley", "signal": "role", "proof_rung": 1},

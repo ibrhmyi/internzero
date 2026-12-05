@@ -77,7 +77,7 @@ def problems(c, *, companies=()):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
-    ignored = {"_path", "_modified"}
+    ignored = {"_path", "_modified", "_undo", "_undo_history", "ledger_events"}
     if c.get("status") != "ready":
         ignored.update(("email", "followups"))
     if PLACEHOLDER.search(json.dumps({k: v for k, v in c.items() if k not in ignored})):
@@ -209,6 +209,23 @@ def send_event(c, kind, today, history):
     return {"kind": kind, "date": today, **attribution}
 
 
+def undo_legacy_reply(c):
+    history = c.get("ledger_events", [])
+    latest_send = next((i for i in range(len(history) - 1, -1, -1) if history[i]["kind"] == "SENT"), None)
+    status = "sent"
+    if latest_send is not None:
+        for index in range(len(history) - 1, latest_send, -1):
+            event = history[index]
+            if event.get("send_index", latest_send) != latest_send:
+                continue
+            if event["kind"] == "REPLIED":
+                del history[index]
+            elif event["kind"] == "AUTO_REPLIED":
+                status = "auto_replied"
+    c.pop("replied_on", None)
+    c["status"] = status
+
+
 def apply_action(c, kind, note="", *, companies=None):
     """Record an action the student already took; never deliver a note."""
     if companies is None and kind in ("READY", "SENT", "UNDO"):
@@ -227,6 +244,10 @@ def apply_action(c, kind, note="", *, companies=None):
                     else:
                         primary.pop(key, None)
             del c["_undo"]
+            if c.get("_undo_history"):
+                c["_undo"] = c["_undo_history"].pop()
+                if not c["_undo_history"]:
+                    del c["_undo_history"]
             for field, value in previous.items():
                 if field == "contacts":
                     continue
@@ -241,8 +262,7 @@ def apply_action(c, kind, note="", *, companies=None):
                 else:
                     c[field] = value
         elif c.get("status") == "replied" and c.get("sent_on"):
-            c.pop("replied_on", None)
-            c["status"] = "sent"
+            undo_legacy_reply(c)
         else:
             return False
         if c.get("status") == "ready" and problems(c, companies=companies):
@@ -298,6 +318,8 @@ def apply_action(c, kind, note="", *, companies=None):
             return False
     else:
         return False
+    if "_undo" in c:
+        c.setdefault("_undo_history", []).append(c["_undo"])
     c["_undo"] = {field: value for field, value in previous.items() if value != c.get(field)}
     if kind in LEDGER_MARKS:
         c["_undo"]["ledger_length"] = len(history) if "ledger_events" in c else None
