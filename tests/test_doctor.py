@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -80,4 +81,23 @@ class DoctorTests(unittest.TestCase):
         other = self.project.parent / "other"
         path = self.write(other, ".gemini/.env", "GOOGLE_API_KEY=sentinel-secret")
         self.assertIn(f"Remove GOOGLE_API_KEY (line 1) from {path}", self.check(project=other))
+        self.assertEqual(self.check(), "")
+
+    def test_config_symlinks_and_nonregular_files_are_ignored(self):
+        real = self.write(self.home, "elsewhere.env", "GEMINI_API_KEY=sentinel-secret")
+        link = self.home / ".gemini/.env"
+        link.parent.mkdir()
+        link.symlink_to(real)
+        other = self.project / ".gemini/.env"
+        other.mkdir(parents=True)
+        self.assertEqual(self.check(), "")
+        if hasattr(os, "mkfifo"):
+            other.rmdir()
+            os.mkfifo(other)
+            self.assertEqual(self.check(), "")
+
+    def test_config_read_is_capped_at_64_kib(self):
+        prefix = "#" * (64 * 1024 - 1) + "\n"
+        config = self.write(self.home, ".gemini/.env", prefix + "GEMINI_API_KEY=sentinel-secret")
+        self.assertEqual(doctor.read_config(config), prefix)
         self.assertEqual(self.check(), "")

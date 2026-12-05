@@ -4,14 +4,24 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 
 API_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
 JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"(?P<key>\s*:)?')
+MAX_CONFIG_BYTES = 64 * 1024
 
 
 def read_config(path):
     try:
-        return path.read_text(encoding="utf-8-sig")
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode):
+            return ""
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), "rb") as file:
+            opened = os.fstat(file.fileno())
+            if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
+                return ""
+            return file.read(MAX_CONFIG_BYTES).decode("utf-8-sig")
     except (OSError, UnicodeError):
         return ""
 
