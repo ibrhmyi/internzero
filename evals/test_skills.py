@@ -175,6 +175,17 @@ class SkillEval(unittest.TestCase):
             self.assertEqual((alias["deliverability"], alias["deliverability_source"]),
                              ("verified", "https://example.org/team"))
 
+    def test_automatic_responses_do_not_use_the_human_recording_path(self):
+        body = metadata(SKILLS / "replies" / "SKILL.md")[1]
+        auto = re.search(r"\*\*Automatic or out of office:\*\*(.*?)(?=\n-)", body, re.DOTALL)
+        self.assertIsNotNone(auto)
+        self.assertIn("follow-up schedule and human response count unchanged", auto[1])
+        self.assertIn("Do not mark `REPLIED`", auto[1])
+        dispatch = re.search(r"Only for a confirmed human response, record it with `python3 scripts/build.py mark <slug> REPLIED`", body)
+        self.assertIsNotNone(dispatch)
+        self.assertLess(auto.end(), dispatch.start())
+        self.assertIn("not an\nautomatic or out-of-office notice", metadata(SKILLS / "write-note" / "SKILL.md")[1])
+
     def test_grep_finds_no_mail_probing(self):
         result = subprocess.run(
             ["grep", "-rInEi", "--include=*.py", "--include=SKILL.md", MAIL_PROBING, "scripts", "skills"],

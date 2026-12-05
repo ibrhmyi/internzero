@@ -17,7 +17,8 @@ phrases. Vary the subject and opener across the workspace. Preserve wording the 
 already rewrote unless they ask to change it.
 
 Prepare at most two follow-up drafts, on day 4 and day 10 after the student reports first
-contact; each adds something new. Stop after any response, opt-out or bounce. There is no third.
+contact; each adds something new. Stop after a human response, opt-out or bounce, not an
+automatic or out-of-office notice. There is no third.
 
 Use only clipboard-ready text, a `mailto:` link, an `.eml` file or a Gmail draft when the host
 offers a dedicated draft action and the student explicitly chooses it. Prefer text by default.
