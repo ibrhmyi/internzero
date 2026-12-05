@@ -19,8 +19,11 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    same directory. Show any warnings so the student can unset the named variables or remove the named
    settings, then restart the host to use their account quota. Do not look up API key values or
    change the environment yourself.
-3. Ask for a resume and one sentence about the work they want. If needed, use one follow-up
-   question for missing essentials or the first company. Save confirmed facts in `profile.md`:
+3. Ask for a resume and one sentence about the work they want. Use the short internship introduction
+   already confirmed in their profile or supplied by the student, or propose one from their details and ask them to
+   confirm the exact wording in the same follow-up as any missing essentials or the first company.
+   Save it as a standalone confirmed fact in `profile.md` and reuse it without asking again.
+   Save the other confirmed facts there too:
    graduation date, availability, a small proof bank with real links, and a voice sample (their
    own sentence works). Note unknowns instead of guessing. Work authorization is optional logistics,
    never a targeting filter. Don't retain the original resume unless the student asks.

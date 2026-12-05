@@ -2,6 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
+from examples.persona.demo import company_record
 from skills.internzero.scripts import lint
 
 
@@ -26,6 +27,21 @@ def evaluate(case):
 
 
 class NoteFixtures(unittest.TestCase):
+    def test_shipped_profile_backs_all_reviewed_persona_notes(self):
+        persona = FIXTURES.parent.parent / "examples/persona"
+        profile = (persona / "profile.md").read_text(encoding="utf-8")
+        items = json.loads((persona / "companies.json").read_text(encoding="utf-8"))
+        records = []
+        for number, item in enumerate(items, 1):
+            record = company_record(item)
+            subject, body = (persona / f"live/final-{number}.txt").read_text(encoding="utf-8").split("\n\n", 1)
+            record["email"].update(subject=subject.removeprefix("Subject: "), body=body)
+            record["email"]["company_details"][0]["text"] = body.split("\n\n", 1)[0]
+            records.append(record)
+        for record in records:
+            with self.subTest(company=record["company"]):
+                self.assertEqual(lint.problems(record, profile, records), [])
+
     def test_similarity_does_not_join_words_across_the_skipped_intro(self):
         intro = "I'm a CS student looking for a summer internship."
         left = "one two three four five six"
