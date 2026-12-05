@@ -130,6 +130,38 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
         self.assertEqual(build.next_contact(company)["name"], "Casey Test")
 
+    def test_undo_bounce_preserves_new_backup_verification(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        company["contacts"].append({"name": "Casey Test", "email": "casey@example.org",
+                                    "email_source": "https://example.org"})
+        original = company["contacts"][0].copy()
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        with (patch.object(signals, "page_emails", return_value=["casey@example.org"]),
+              patch.object(verify, "has_mx", return_value=True),
+              patch.object(sys, "argv", ["verify.py"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            verify.main()
+        reloaded = build.load()[0]
+        backup = reloaded["contacts"][1].copy()
+        self.assertEqual(backup["deliverability"], "verified")
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        saved = build.load()[0]
+        self.assertEqual(saved["status"], "sent")
+        self.assertEqual(saved["contacts"], [original, backup])
+
+    def test_undo_bounce_does_not_restore_sent_status_for_a_replacement(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        company["contacts"][0] = {"name": "Casey Test", "email": "casey@example.org"}
+        snapshot = company["_undo"].copy()
+        self.assertFalse(build.apply_action(company, "UNDO"))
+        self.assertEqual(company["status"], "research")
+        self.assertEqual(company["_undo"], snapshot)
+
     def test_mark_records_checked_queue_before_replacing_it(self):
         checked, other = self.record("checked"), self.record("other")
         checked["_path"].parent.mkdir(parents=True)

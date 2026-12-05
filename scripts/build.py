@@ -141,9 +141,22 @@ def note_feedback(line):
 def apply_action(c, kind, note=""):
     """Record an action the student already took; never deliver a note."""
     if kind == "UNDO":
-        previous = c.pop("_undo", None)
+        previous = c.get("_undo")
         if previous is not None:
+            if "contacts" in previous:
+                original = previous["contacts"][0]
+                primary = (c.get("contacts") or [{}])[0]
+                if any(primary.get(key) != original.get(key) for key in ("name", "email")):
+                    return False
+                for key in ("deliverability", "bounced", "deliverability_note"):
+                    if key in original:
+                        primary[key] = original[key]
+                    else:
+                        primary.pop(key, None)
+            del c["_undo"]
             for field, value in previous.items():
+                if field == "contacts":
+                    continue
                 if value is None:
                     c.pop(field, None)
                 else:
@@ -157,8 +170,6 @@ def apply_action(c, kind, note=""):
         return True
 
     fields = ("status", "skip_reason", "rewrite_note", "sent_on", "followups_sent", "replied_on")
-    if kind == "BOUNCED":
-        fields += ("contacts",)
     previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
@@ -175,6 +186,7 @@ def apply_action(c, kind, note=""):
     elif kind == "FOLLOWUP" and followup_due(c):
         c.setdefault("followups_sent", []).append(today)
     elif kind == "BOUNCED" and c.get("status") == "sent" and c.get("contacts"):
+        previous["contacts"] = [deepcopy(c["contacts"][0])]
         c["contacts"][0].update(deliverability="invalid", bounced=True, deliverability_note="reported bounce")
         c["status"] = "research"
     elif kind == "REPLIED" and c.get("status") == "sent":
