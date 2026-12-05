@@ -38,6 +38,7 @@ class ProofTest(unittest.TestCase):
         url = "https://example.org/orbit/issues/7"
         artifact = {"proof_rung": 3, "artifact_url": url}
         response = MagicMock(status=200)
+        response.geturl.return_value = url
         with patch.object(signals.urllib.request, "build_opener") as opener:
             open_url = opener.return_value.open
             open_url.return_value.__enter__.return_value = response
@@ -53,6 +54,23 @@ class ProofTest(unittest.TestCase):
             artifact["artifact_url"] = "http://localhost/issues/7"
             self.assertFalse(proof.check_artifact(artifact))
             open_url.assert_not_called()
+
+    def test_redirect_result_must_remain_on_host_and_not_be_an_auth_page(self):
+        url = "https://example.org/orbit/issues/7"
+        urls = {"https://example.org/orbit/issues/7/": True,
+                "https://example.net/orbit/issues/7": False, "https://accounts.example.org/": False,
+                "https://example.org/login": False, "https://example.org/signin": False,
+                "https://example.org/sign-in.html": False, "https://example.org/auth/authorize": False,
+                "https://example.org/%73so/start": False}
+        with patch.object(signals, "open_public") as request:
+            response = request.return_value.__enter__.return_value
+            response.status = 200
+            for final_url, expected in urls.items():
+                with self.subTest(final_url=final_url):
+                    artifact = {"proof_rung": 3, "artifact_url": url}
+                    response.geturl.return_value = final_url
+                    self.assertIs(proof.check_artifact(artifact), expected)
+                    self.assertEqual(artifact["artifact_check"]["final_url"], final_url)
 
     def test_reported_send_keeps_proof_rung_and_queue_only_uses_locally_checked_links(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp) / ".internzero"):
@@ -74,6 +92,7 @@ class ProofTest(unittest.TestCase):
                 self.assertFalse(build.apply_action(record, "READY"))
                 request.assert_not_called()
                 request.return_value.__enter__.return_value.status = 204
+                request.return_value.__enter__.return_value.geturl.return_value = url
                 with patch("sys.argv", ["proof.py", "orbit"]):
                     self.assertEqual(proof.main(), 0)
                 record = build.load()[0]
@@ -92,6 +111,7 @@ class ProofTest(unittest.TestCase):
                 record["followup_proof"] = {"1": {"proof_rung": 2, "artifact_url": followup_url}}
                 build.save(record)
                 self.assertIn("follow-up 1: artifact link must be recorded as working", build.problems(record))
+                request.return_value.__enter__.return_value.geturl.return_value = followup_url
                 with patch("sys.argv", ["proof.py", "orbit", "--followup", "1"]):
                     self.assertEqual(proof.main(), 0)
                 record = build.load()[0]
