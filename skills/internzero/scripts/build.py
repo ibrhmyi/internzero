@@ -407,6 +407,12 @@ def next_contact(c):
 
 
 # ---------- pipeline.csv + today.md ----------
+def spreadsheet_cell(value):
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
 def write_pipeline(companies):
     cols = ["slug", "company", "status", "stage", "hq", "contact", "title", "email", "deliverability",
             "address_source", "next_contact", "sent_on", "followups_sent", "replied_on", "website"]
@@ -415,11 +421,12 @@ def write_pipeline(companies):
         w.writerow(cols)
         for c in companies:
             p = (c.get("contacts") or [{}])[0]
-            w.writerow([c["slug"], c["company"], c.get("status", "research"), c.get("stage", ""), c.get("hq", ""),
+            row = [c["slug"], c["company"], c.get("status", "research"), c.get("stage", ""), c.get("hq", ""),
                         p.get("name", ""), p.get("title", ""), p.get("email", ""),
                         p.get("deliverability", ""),
                         p.get("deliverability_source", ""), (next_contact(c) or {}).get("name", ""), c.get("sent_on", ""),
-                        len(c.get("followups_sent", [])), c.get("replied_on", ""), c.get("website", "")])
+                        len(c.get("followups_sent", [])), c.get("replied_on", ""), c.get("website", "")]
+            w.writerow(map(spreadsheet_cell, row))
 
 
 def block(text):

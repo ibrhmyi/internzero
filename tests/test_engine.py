@@ -380,6 +380,19 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("note too similar to another note", out.getvalue())
         self.assertEqual(build.load()[0]["status"], "research")
 
+    def test_pipeline_exports_formula_prefixes_as_text(self):
+        company = self.record("acme")
+        company.update(company="=1+1", stage="+Stage", hq="-Location")
+        company["contacts"][0].update(name="@Name", title="\tTitle", email="\rAddress")
+        build.write_pipeline([company])
+        with (self.root / "pipeline.csv").open(encoding="utf-8", newline="") as file:
+            row = next(csv.DictReader(file))
+        for key, value in {"company": "=1+1", "stage": "+Stage", "hq": "-Location",
+                           "contact": "@Name", "title": "\tTitle", "email": "\rAddress"}.items():
+            self.assertEqual(row[key], "'" + value)
+        self.assertEqual(row["website"], "https://example.org")
+        self.assertEqual(row["followups_sent"], "0")
+
     def test_queue_orders_signals_caps_ready_notes_and_keeps_outputs_local(self):
         records = [self.record(f"company-{i}") for i in range(12)]
         records[0]["signal"].update(type="funding")
