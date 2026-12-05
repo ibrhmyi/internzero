@@ -6,8 +6,9 @@ import subprocess
 import sys
 
 
+LOCAL_CHAR = r"[\w.!#$%&'*+/=?^`{|}~-]"
 EMAIL = re.compile(
-    r"[\w.!#$%&'*+/=?^`{|}~-]+@"
+    rf"(?<!{LOCAL_CHAR}){LOCAL_CHAR}+@"
     r"((?:[^\W_](?:[^\W_]|-)*\.)+[\w-]+|localhost)"
     r"(?![\w-]|\.[\w.-])",
     re.IGNORECASE,

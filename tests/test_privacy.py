@@ -1,3 +1,4 @@
+import base64
 import pathlib
 import subprocess
 import sys
@@ -21,7 +22,7 @@ class PrivacyCheckTest(unittest.TestCase):
 
     def scan(self, *args):
         return subprocess.run(
-            (sys.executable, str(CHECK), *args), cwd=self.root, capture_output=True, text=True
+            (sys.executable, str(CHECK), *args), cwd=self.root, capture_output=True, text=True, timeout=5
         )
 
     def test_accepts_reserved_domains_in_the_index_not_the_worktree(self):
@@ -62,3 +63,10 @@ class PrivacyCheckTest(unittest.TestCase):
                 result = self.scan()
                 self.assertEqual(result.returncode, 1)
                 self.assertNotIn(address, result.stderr)
+
+    def test_large_inline_base64_finishes(self):
+        payload = base64.b64encode(b"image" * 300_000)
+        self.fixture.write_bytes(b'<image href="data:image/png;base64,' + payload + b'"/>')
+        self.git("add", "fixture.md")
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stderr)
