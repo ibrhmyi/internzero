@@ -2,6 +2,7 @@
 """Check one saved draft artifact with a guarded public HTTP request."""
 import argparse
 import datetime as dt
+import http.client
 import urllib.error
 import urllib.parse
 from html.parser import HTMLParser
@@ -63,7 +64,7 @@ def check_artifact(proof):
         except urllib.error.HTTPError as error:
             final_url = error.geturl()
             error.close()
-        except (OSError, ValueError):
+        except (http.client.HTTPException, OSError, ValueError):
             pass
     proof["artifact_check"] = {"url": url, "final_url": final_url, "working": working,
                                "checked_on": dt.date.today().isoformat()}
