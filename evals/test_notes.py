@@ -25,6 +25,17 @@ def evaluate(case):
 
 
 class NoteFixtures(unittest.TestCase):
+    def test_newer_notes_do_not_make_an_existing_ready_note_fail_similarity(self):
+        phrase = "I could add a tiny example that recreates the timeout and checks the failure message."
+        older = {"company": "Orbit", "ready_on": "2026-01-01",
+                 "email": {"subject": "Query fixtures", "body": f"Orbit exports query fixtures. {phrase}"}}
+        newer = {"company": "Quill", "ready_on": "2026-01-02",
+                 "email": {"subject": "Query fixtures", "body": f"Quill tracks failures. {phrase}"}}
+        for candidate in (older, dict(older, ready_on=None, _modified=1_767_225_600_000_000_000)):
+            self.assertTrue(lint.unique_note(candidate, [newer]))
+            self.assertFalse(lint.unique_note(newer, [candidate]))
+            self.assertFalse(lint.unique_note(lint.ready_candidate(candidate), [newer]))
+
     def test_recent_undated_note_is_compared_ahead_of_old_dated_notes(self):
         detail = "Orbit's CLI saves failing queries as fixtures."
         case = {"detail": detail, "subject": "Shared query fixtures",

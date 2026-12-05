@@ -200,7 +200,7 @@ def apply_action(c, kind, note="", *, companies=None):
         c["status"], c["rewrite_note"] = "rewrite", note
         note_feedback(f"Asked to rewrite {company}" + (f": {note}" if note else ""))
     elif kind == "READY" and c.get("status") in ("research", "rewrite"):
-        errors = problems(dict(c, status="ready", ready_on=None), companies=companies)
+        errors = problems(lint.ready_candidate(c), companies=companies)
         if errors:
             print(f"✗ {c['slug']}: " + "; ".join(errors))
             return False

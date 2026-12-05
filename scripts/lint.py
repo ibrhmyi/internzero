@@ -82,7 +82,7 @@ def note_date(record):
             return (date if date.tzinfo else date.replace(tzinfo=dt.timezone.utc)).timestamp()
         except ValueError:
             pass
-    return record.get("_modified", 0) / 1_000_000_000
+    return (record.get("_modified") or 0) / 1_000_000_000
 
 
 def unique_note(record, others):
@@ -93,10 +93,10 @@ def unique_note(record, others):
     first = opener_pattern(opener, company)
     tokens = words(email["body"])
     runs = {tuple(tokens[i:i + 10]) for i in range(len(tokens) - 9)}
-    cutoff = note_date(record) if record.get("ready_on") else float("inf")
-    prior = [(note_date(c), c) for c in others]
-    recent = sorted((item for item in prior if item[0] < cutoff), key=lambda item: item[0], reverse=True)[:3]
-    for other in others:
+    cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
+    prior = [(date, c) for c in others if (date := note_date(c)) < cutoff]
+    recent = sorted(prior, key=lambda item: item[0], reverse=True)[:3]
+    for _, other in prior:
         note = other["email"]
         tokens = words(note.get("body") or "")
         if any(tuple(tokens[i:i + 10]) in runs for i in range(len(tokens) - 9)):
@@ -169,6 +169,10 @@ def problems(record, profile, companies=()):
     return errors
 
 
+def ready_candidate(record):
+    return dict(record, status="ready", ready_on=None, _modified=None)
+
+
 def main():
     if __package__:
         from . import build
@@ -182,7 +186,7 @@ def main():
     record = next((c for c in companies if c.get("slug") == args.slug), None)
     if record is None:
         parser.error(f"no company {args.slug}")
-    candidate = record if record.get("status") == "ready" else dict(record, status="ready", ready_on=None)
+    candidate = record if record.get("status") == "ready" else ready_candidate(record)
     errors = build.problems(candidate, companies=companies)
     for error in errors:
         print(error)
