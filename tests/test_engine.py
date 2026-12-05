@@ -21,6 +21,14 @@ def days_ago(days):
 
 
 class WorkspaceTest(unittest.TestCase):
+    def test_discover_reports_failed_direct_connection_without_a_traceback(self):
+        with patch.object(signals, "get", side_effect=TimeoutError("network details")):
+            with self.assertRaises(SystemExit) as error:
+                self.discover()
+        self.assertEqual(str(error.exception), "Could not load the yc-oss startup list. "
+                         "Check your connection or retry from a network that allows direct HTTPS.")
+        self.assertTrue(error.exception.__suppress_context__)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -8,7 +8,7 @@
 By default shortlist five, with a hard limit of ten. With --roles, read companies
 sequentially and prioritize recent relevant roles. A shortlist is not a verdict.
 """
-import datetime as dt, json, re, sys, time
+import datetime as dt, http.client, json, re, sys, time
 if __package__:
     from . import build, signals
 else:
@@ -64,8 +64,13 @@ def main():
     feedback = build.workspace_path("feedback.md")
     fb = feedback.read_text(encoding="utf-8").lower() if feedback.exists() else ""
 
+    try:
+        companies = fetch()
+    except (http.client.HTTPException, OSError, ValueError):
+        raise SystemExit("Could not load the yc-oss startup list. Check your connection or retry from a network "
+                         "that allows direct HTTPS.") from None
     out = []
-    for c in fetch():
+    for c in companies:
         if c.get("status") not in (None, "Active") or not c.get("isHiring", True):
             continue
         loc = (c.get("all_locations") or "").lower()
