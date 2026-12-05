@@ -107,10 +107,16 @@ def pattern(text, company):
     return words(text)
 
 
+def first_send_date(record):
+    return next((event["date"] for event in record.get("ledger_events", [])
+                 if event.get("kind") == "SENT" and event.get("date")), record.get("sent_on"))
+
+
 def note_date(record):
-    if record.get("ready_on"):
+    timestamp = record.get("ready_on") or first_send_date(record)
+    if timestamp:
         try:
-            date = dt.datetime.fromisoformat(record["ready_on"].removesuffix("Z"))
+            date = dt.datetime.fromisoformat(timestamp.removesuffix("Z"))
             return (date if date.tzinfo else date.replace(tzinfo=dt.timezone.utc)).timestamp()
         except ValueError:
             pass
@@ -146,7 +152,8 @@ def intro_history(prior):
     else:
         import build
 
-    return [c for _, c in prior if c.get("status") in ("ready", "sent") or build.has_approved_review(c)][:2]
+    return [c for _, c in prior if first_send_date(c)
+            or (c.get("status") == "ready" and build.has_approved_review(c))][:2]
 
 
 def unique_note(record, others, facts=()):
@@ -156,7 +163,7 @@ def unique_note(record, others, facts=()):
     subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
     runs = set(similarity_runs(email["body"], facts))
-    cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
+    cutoff = note_date(record) if record.get("ready_on") or first_send_date(record) or record.get("_modified") else float("inf")
     prior = sorted(((date, c) for c in others if (date := note_date(c)) < cutoff),
                    key=lambda item: item[0], reverse=True)
     recent = prior[:3]

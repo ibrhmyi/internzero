@@ -13,6 +13,7 @@ SOURCE = "https://example.org/product"
 def evaluate(case):
     record = {
         "slug": "orbit", "company": "Orbit", "sources": [SOURCE],
+        "ready_on": case.get("ready_on"),
         "email": {
             "subject": case["subject"], "body": case["body"],
             "company_details": [{"text": case["detail"], "url": case.get("source", SOURCE)}],
@@ -22,10 +23,13 @@ def evaluate(case):
     others = []
     for note in case.get("others", []):
         email = {"subject": note["subject"], "body": note["body"]}
-        if "verdict" in note:
-            email["founder_review"] = build.review_record(email, note["verdict"])
+        status = note.get("status", "ready")
+        verdict = note.get("verdict", "yes" if status == "ready" else None)
+        if verdict:
+            email["founder_review"] = build.review_record(email, verdict)
         others.append({"slug": note["company"].lower(), "company": note["company"], "email": email,
-                       "status": note.get("status", "ready"), "ready_on": note.get("ready_on"),
+                       "status": status, "ready_on": note.get("ready_on"), "sent_on": note.get("sent_on"),
+                       "ledger_events": note.get("ledger_events", []),
                        "_modified": note.get("_modified", 0)})
     return lint.problems(record, case.get("profile", ""), others)
 
@@ -144,8 +148,17 @@ class NoteFixtures(unittest.TestCase):
                                 ("sent", None), ("research", "yes")):
             with self.subTest(status=status, verdict=verdict):
                 other = dict(prior, status=status, verdict=verdict)
-                expected = ["note too similar to another note"] if status == "sent" or verdict == "yes" else []
+                if status == "sent":
+                    other["sent_on"] = "2026-08-01"
+                expected = ["note too similar to another note"] if status == "sent" else []
                 self.assertEqual(evaluate({**case, "others": [other]}), expected)
+        for sent_record in ({"sent_on": "2026-08-01"},
+                            {"ledger_events": [{"kind": "SENT", "date": "2026-08-01"}]}):
+            with self.subTest(sent_record=sent_record):
+                replied = dict(prior, status="replied", ready_on=None, _modified=1_900_000_000_000_000_000,
+                               **sent_record)
+                self.assertEqual(evaluate({**case, "ready_on": "2026-08-02", "others": [replied]}),
+                                 ["note too similar to another note"])
         intervening = [dict(note, status="rewrite", verdict="no") for note in intervening_notes()]
         self.assertEqual(evaluate({**case, "others": [prior, *intervening]}),
                          ["note too similar to another note"])

@@ -215,6 +215,30 @@ class WorkspaceTest(unittest.TestCase):
         with (self.root / "pipeline.csv").open(encoding="utf-8") as rows:
             self.assertEqual([(row["slug"], row["status"]) for row in csv.DictReader(rows)], [("legacy", "rewrite")])
 
+    def test_stale_ready_approval_does_not_count_in_intro_history_in_either_order(self):
+        intro = "I'm a CS student looking for a summer internship."
+        stale, current = (self.record(slug) for slug in ("older", "newer"))
+        stale["_path"].parent.mkdir(parents=True)
+        (self.root / "profile.md").write_text(f"- {intro}\n", encoding="utf-8")
+        for record, date in ((stale, "2026-08-01"), (current, "2026-08-02")):
+            email = record["email"]
+            opener = email["company_details"][0]["text"]
+            email["body"] = f"{opener}\n{intro}\nCould we talk for 15 minutes this week?"
+            email["founder_review"] = build.review_record(email, "yes")
+            record["ready_on"] = date
+        stale["email"]["subject"] += " replay"
+        for persist in (False, True):
+            for order in (("older", "newer"), ("newer", "older")):
+                with (self.subTest(persist=persist, order=order), contextlib.redirect_stdout(io.StringIO())):
+                    for record in (stale, current):
+                        build.save(record)
+                    records = {record["slug"]: record for record in build.load()}
+                    valid = build.valid_records([records[slug] for slug in order], persist=persist)
+                    self.assertEqual({record["slug"]: record["status"] for record in valid},
+                                     {"older": "rewrite", "newer": "ready"})
+                    saved = {record["slug"]: record["status"] for record in build.load()}
+                    self.assertEqual(saved, {"older": "rewrite" if persist else "ready", "newer": "ready"})
+
     def test_recheck_ready_returns_stale_notes_to_draft_and_refreshes_the_queue(self):
         stale, valid, reported = (self.record(slug) for slug in ("stale", "valid", "reported"))
         companies = [stale, valid, reported]

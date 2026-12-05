@@ -15,10 +15,10 @@ For a first note, open with the product or work, not the funding round or job si
 add one short line in the student's voice saying who they are and that they're looking for
 an internship. Use the confirmed school, year or graduation date, and internship availability
 from `profile.md`; omit unknown details. Rotate the exact confirmed introductions: choose a variant
-not used in either of the two most recent READY, SENT, or founder-approved first notes. If none
-is available, have the student confirm additional variants together and save each as a standalone
-fact for future first notes. Don't
-paraphrase a confirmed introduction without the student's approval.
+not used in either of the two most recent first notes that were sent or are READY with a current
+founder approval. If none is available, have the student confirm additional variants together
+and save each as a standalone fact for future first notes. Don't paraphrase a confirmed
+introduction without the student's approval.
 Offer one true proof point or a small idea they could actually build, and say what the
 company or its users would get out of it. Don't imply an artifact exists without a working
 link and the student's review.

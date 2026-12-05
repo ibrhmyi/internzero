@@ -456,9 +456,10 @@ def stats(companies):
 
 
 def valid_records(companies, *, recheck_ready=False, persist=True):
+    history = [dict(c) for c in companies]
     valid = []
     for c in companies:
-        errors = problems(c, companies=companies)
+        errors = problems(c, companies=history)
         if errors and c.get("status") == "ready" and (recheck_ready or not has_approved_review(c)):
             action = "returned to draft" if persist else "would return to draft"
             print(f"{c['_path'].name}: {action}: " + "; ".join(errors))
@@ -467,7 +468,7 @@ def valid_records(companies, *, recheck_ready=False, persist=True):
                 save(c)
             else:
                 c = dict(c, status="rewrite", ready_before=True)
-            errors = problems(c, companies=companies)
+            errors = problems(c, companies=history)
         if errors:
             print(f"✗ {c['_path'].name}: " + "; ".join(errors))
         else:
