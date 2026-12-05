@@ -119,6 +119,15 @@ class SkillEval(unittest.TestCase):
                 self.assertTrue(0 < len(description) <= 1024)
                 self.assertTrue(body.strip().startswith(f"# {name}\n"))
 
+    def test_companion_skills_stop_if_the_bundled_engine_is_missing(self):
+        instruction = ("If the sibling `internzero` skill's `scripts/` directory can't be found, stop "
+                       "and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. "
+                       "Do not improvise without the scripts.")
+        for path in self.paths:
+            if path.parent != ENGINE:
+                with self.subTest(skill=path.parent.name):
+                    self.assertIn(instruction, metadata(path)[1].splitlines()[:5])
+
     def test_internzero_skill_carries_a_standalone_engine(self):
         persona = ROOT / "examples/persona"
         with tempfile.TemporaryDirectory() as scratch:

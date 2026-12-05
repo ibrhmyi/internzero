@@ -5,6 +5,8 @@ description: Use to "find the right founder", "verify a founder email" or "check
 
 # founder-email
 
+If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
+
 Run Python commands from the sibling `internzero` skill directory in the same installation.
 
 Find one person who can say yes. Prefer a founder or CTO below about 25 people; above that,

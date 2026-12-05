@@ -5,6 +5,8 @@ description: Use to "write a founder note", "draft outreach" or "draft a follow-
 
 # write-note
 
+If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
+
 Run Python commands from the sibling `internzero` skill directory in the same installation.
 
 Use the local `profile.md`, a confirmed recipient with address provenance, and a sourced product
