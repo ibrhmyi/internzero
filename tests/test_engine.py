@@ -142,6 +142,19 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
         self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text())
 
+    def test_replacement_contact_has_its_own_followup_schedule(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(12), followups_sent=[days_ago(8), days_ago(2)])
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        replacement = self.record("acme")["contacts"][0]
+        replacement.update(name="Casey Test", email="casey@example.org")
+        company.update(status="ready", contacts=[replacement])
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertEqual(company.get("followups_sent", []), [])
+        company["sent_on"] = days_ago(4)
+        self.assertEqual(build.followup_due(company)[0], 0)
+
     def test_followup_due_on_days_four_and_ten_stops_on_reply(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)

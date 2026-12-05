@@ -170,6 +170,8 @@ def apply_action(c, kind, note=""):
         note_feedback(f"Asked to rewrite {c['company']}" + (f": {note}" if note else ""))
     elif kind == "SENT" and c.get("status") == "ready" and not problems(c):
         c["status"], c["sent_on"] = "sent", today
+        c.pop("followups_sent", None)
+        c.pop("replied_on", None)
     elif kind == "FOLLOWUP" and followup_due(c):
         c.setdefault("followups_sent", []).append(today)
     elif kind == "BOUNCED" and c.get("status") == "sent" and c.get("contacts"):
