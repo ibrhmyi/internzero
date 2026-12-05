@@ -1,3 +1,4 @@
+import http.client
 import io
 import tempfile
 import unittest
@@ -100,6 +101,30 @@ class ProofTest(unittest.TestCase):
                     response.read.return_value = body
                     self.assertFalse(proof.check_artifact(artifact))
                     self.assertFalse(artifact["artifact_check"]["working"])
+
+    def test_body_read_errors_replace_a_saved_success_with_a_failed_check(self):
+        url = "https://example.org/orbit/issues/7"
+        errors = (http.client.IncompleteRead(b"partial"), http.client.HTTPException("invalid response"),
+                  OSError("read failed"), TimeoutError("read timed out"))
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp) / ".internzero"),
+              patch.object(signals, "open_public") as request, patch("sys.argv", ["proof.py", "orbit"]),
+              redirect_stdout(io.StringIO())):
+            path = build.workspace_path("companies/orbit.json")
+            path.parent.mkdir(parents=True)
+            response = request.return_value.__enter__.return_value
+            response.status = 200
+            response.geturl.return_value = url
+            response.headers = {"Content-Type": "text/html"}
+            for error in errors:
+                with self.subTest(error=type(error).__name__):
+                    build.save({"_path": path, "slug": "orbit",
+                                "email": {"proof_rung": 3, "artifact_url": url,
+                                          "artifact_check": {"url": url, "working": True}}})
+                    response.read.side_effect = error
+                    self.assertEqual(proof.main(), 1)
+                    check = build.load()[0]["email"]["artifact_check"]
+                    self.assertFalse(check["working"])
+                    self.assertEqual(check["final_url"], url)
 
     def test_reported_send_keeps_proof_rung_and_queue_only_uses_locally_checked_links(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp) / ".internzero"):
