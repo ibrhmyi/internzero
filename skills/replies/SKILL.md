@@ -5,6 +5,8 @@ description: Use to "coach a founder response", "turn a response into a referral
 
 # replies
 
+Run Python commands from the sibling `internzero` skill directory in the same installation.
+
 Work only from a message the student pastes or reports. Do not open or monitor their mailbox.
 Classify before recording anything. Honor opt-outs permanently; for a bounce, use
 `founder-email` to invalidate the address before considering another contact.

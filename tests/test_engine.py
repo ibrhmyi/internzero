@@ -13,7 +13,7 @@ import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import build, discover, lint, signals, verify
+from skills.internzero.scripts import build, discover, lint, signals, verify
 
 
 def days_ago(days):
@@ -149,7 +149,7 @@ class WorkspaceTest(unittest.TestCase):
         build.save(company)
         (self.root / "profile.md").write_text("- I maintain a café parser.\n", encoding="utf-8")
         code = (
-            "import locale, sys; from pathlib import Path; from scripts import build; "
+            "import locale, sys; from pathlib import Path; from skills.internzero.scripts import build; "
             "assert locale.getpreferredencoding(False).lower().replace('-', '') != 'utf8'; "
             "build.ROOT = Path(sys.argv[1]); assert not build.problems(build.load()[0])"
         )

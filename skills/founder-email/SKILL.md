@@ -5,6 +5,8 @@ description: Use to "find the right founder", "verify a founder email" or "check
 
 # founder-email
 
+Run Python commands from the sibling `internzero` skill directory in the same installation.
+
 Find one person who can say yes. Prefer a founder or CTO below about 25 people; above that,
 prefer the relevant engineering lead or hiring manager. Record name, title, company-size evidence
 and visible source URLs. Return one primary and the next distinct person to try; skip if the

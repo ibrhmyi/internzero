@@ -6,7 +6,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import build, connections
+from skills.internzero.scripts import build, connections
 
 
 class ConnectionsTest(unittest.TestCase):

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from evals.golden import run
-from scripts import signals
+from skills.internzero.scripts import signals
 
 
 class GoldenEvalTest(unittest.TestCase):

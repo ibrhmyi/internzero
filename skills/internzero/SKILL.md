@@ -10,12 +10,13 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 
 ## Start with the student
 
-1. Use a trusted local copy of the internzero engine from this plugin or its source checkout. Locate
-   `scripts/build.py` before writing anything and run its `--check` from that copy. If the engine is
-   missing, ask the student to locate their checkout; if the workspace is unsafe, stop. Data stays in
+1. Run the Python commands from the directory containing this installed `SKILL.md`, not from the
+   student's project. Its bundled `scripts/` directory is also used by the companion skills.
+   Run `python3 scripts/build.py --check` before writing anything. If the scripts are missing, ask
+   the student to reinstall internzero; if the workspace is unsafe, stop. Data stays in
    `~/.internzero/`, outside Git. Never initialize a repo there, attach a remote, sync or upload it.
-2. During setup, run `python3 scripts/doctor.py --project "<host project folder>"` from that same
-   checkout. Show any warnings so the student can unset the named variables or remove the named
+2. During setup, run `python3 scripts/doctor.py --project "<absolute host project folder>"` from that
+   same directory. Show any warnings so the student can unset the named variables or remove the named
    settings, then restart the host to use their account quota. Do not look up API key values or
    change the environment yourself.
 3. Ask for a resume and one sentence about the work they want. If needed, use one follow-up
@@ -33,8 +34,8 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 - `founder-email` chooses the person and records address provenance.
 - `warm-paths` checks whether the student has a connection before drafting.
 - `proof` suggests a small, student-owned piece of work.
-- `write-note` prepares a private draft. It stays in research until the deterministic gate and
-  founder review are implemented and complete.
+- `write-note` prepares a private draft. It stays in research until it passes lint, gets a fresh
+  founder review, and the student rewrites the opener and the revised note passes lint.
 - `replies` coaches the next step from a response the student shares.
 
 Use the Python scripts for fetching, filtering and verification. Estimate input tokens before

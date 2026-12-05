@@ -6,7 +6,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from scripts import build, lint, proof, signals
+from skills.internzero.scripts import build, lint, proof, signals
 
 
 class ProofTest(unittest.TestCase):

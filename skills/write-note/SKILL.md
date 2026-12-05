@@ -5,6 +5,8 @@ description: Use to "write a founder note", "draft outreach" or "draft a follow-
 
 # write-note
 
+Run Python commands from the sibling `internzero` skill directory in the same installation.
+
 Use the local `profile.md`, a confirmed recipient with address provenance, and a sourced product
 detail. Keep the company source alongside the draft; don't add extra links to the note.
 For a first note, open with the product or work, not the funding round or job signal. Then

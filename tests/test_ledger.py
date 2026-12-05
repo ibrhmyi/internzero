@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import build, ledger
+from skills.internzero.scripts import build, ledger
 
 
 class LedgerTest(unittest.TestCase):

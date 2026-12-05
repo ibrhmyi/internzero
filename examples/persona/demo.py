@@ -41,7 +41,7 @@ def run(mode):
         (workspace / "profile.md").write_text(profile, encoding="utf-8")
 
         def engine(module, *args):
-            result = subprocess.run([sys.executable, "-m", f"scripts.{module}", *args], env=env,
+            result = subprocess.run([sys.executable, "-m", f"skills.internzero.scripts.{module}", *args], env=env,
                                     cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
             return result.stdout
 

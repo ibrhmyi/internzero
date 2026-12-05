@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from scripts import lint
+from skills.internzero.scripts import lint
 
 
 FIXTURES = Path(__file__).with_name("note-fixtures")
