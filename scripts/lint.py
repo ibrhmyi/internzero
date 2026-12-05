@@ -61,11 +61,7 @@ def has_student_claim(text):
 SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
 NONTERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:st|dr|mr|ms|mrs|vs|e\.g|i\.e)\.$", re.I)
 POSSIBLY_TERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:jr|sr|u\.s|inc)\.$", re.I)
-INTERNSHIP_INTENT = re.compile(
-    r"\b(?:(?:looking|applying|searching|hoping) for|seeking|interested in|available for|want)"
-    r" (?:[\w–-]+ ){0,7}internship\b"
-    r"|\b(?:looking|hoping|hope|want|plan|like) to intern\b"
-)
+INTERNSHIP_INTENT = re.compile(r"\bintern\w*\b")
 
 
 def sentence_units(line):

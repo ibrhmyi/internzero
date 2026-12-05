@@ -62,6 +62,16 @@ class NoteFixtures(unittest.TestCase):
                  "body": f"Quill lists retries by job.\n{intro}\n{proof}\nCan we chat for 15 minutes this week?"}
         self.assertEqual(evaluate({**case, "others": [prior]}), ["note too similar to another note"])
 
+    def test_reused_profile_intro_can_say_hoping_to_land_an_internship(self):
+        intro = "I'm a third-year CS student hoping to land a summer internship."
+        detail = "Orbit saves failing queries as fixtures."
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{intro}\nCould we talk for 15 minutes this week?",
+                "profile": f"- {intro}",
+                "others": [{"company": "Quill", "subject": "Job retries",
+                            "body": f"Quill lists retries by job.\n{intro}\nCan we chat this week?"}]}
+        self.assertEqual(evaluate(case), [])
+
     def test_student_internship_intro_uses_confirmed_profile_wording(self):
         detail = "Orbit's CLI saves failing queries as fixtures."
         intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."
