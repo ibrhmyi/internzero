@@ -13,6 +13,7 @@ import socket
 
 
 UA = {"User-Agent": "Mozilla/5.0 (internzero)"}
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 BOARD_PATTERNS = [
     ("greenhouse", r"(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/(?:embed/job_board\?for=)?([A-Za-z0-9_-]+)"),
     ("lever", r"jobs\.(?:eu\.)?lever\.co/([A-Za-z0-9_.-]+)"),
@@ -93,7 +94,11 @@ class PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not public_url(newurl):
             raise ValueError("unsupported redirect destination")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        redirect = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirect is not None:
+            # urllib drains redirect bodies by default; this connection is not reused.
+            fp.close()
+        return redirect
 
 
 def open_public(url, timeout=15):
@@ -107,7 +112,10 @@ def open_public(url, timeout=15):
 
 def get(url, timeout=15):
     with open_public(url, timeout) as response:
-        return response.read().decode("utf-8", "replace")
+        body = response.read(MAX_RESPONSE_BYTES + 1)
+        if len(body) > MAX_RESPONSE_BYTES:
+            raise ValueError("source response exceeds the 5 MiB download limit")
+        return body.decode("utf-8", "replace")
 
 
 def detect(url):
@@ -157,9 +165,9 @@ def page_emails(url):
     mailto = re.compile(r"mailto:([^\"'?>\s<]+)", re.IGNORECASE)
     found.update(urllib.parse.unquote(address)
                  for recipients in mailto.findall(text) for address in recipients.split(","))
-    found |= set(re.findall(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}\b",
+    found |= set(re.findall(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}\b",
                             mailto.sub("", text)))
-    valid = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}")
+    valid = re.compile(r"[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}")
     junk = ("sentry", "wixpress", ".png", ".jpg", ".svg", ".webp", "@2x")
     clean = {e.strip().strip(".,;:)(<>[]'\"").lower() for e in found}
     return sorted(e for e in clean if valid.fullmatch(e) and not any(j in e for j in junk))
