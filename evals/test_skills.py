@@ -140,6 +140,17 @@ class SkillEval(unittest.TestCase):
                 self.assertTrue(has_delivery_instruction(GUARD + "\n" + instruction))
         self.assertFalse(has_delivery_instruction(GUARD + "\nPrepare a private draft."))
 
+    def test_python_commands_do_not_execute_scripts_directly(self):
+        bare_command = re.compile(r"^(?:\./)?scripts/[\w-]+\.py(?:\s|$)")
+        for path in self.paths:
+            body = metadata(path)[1]
+            inline = re.findall(r"`([^`\n]+)`", body)
+            fenced = re.findall(r"```(?:sh|bash|shell)\n(.*?)```", body, re.DOTALL)
+            commands = [span for span in inline if " " in span]
+            commands.extend(line.strip() for block in fenced for line in block.splitlines())
+            with self.subTest(skill=path.parent.name):
+                self.assertFalse(any(bare_command.match(command) for command in commands))
+
     def test_grep_finds_no_mail_probing(self):
         result = subprocess.run(
             ["grep", "-rInEi", "--include=*.py", "--include=SKILL.md", MAIL_PROBING, "scripts", "skills"],

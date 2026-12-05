@@ -25,7 +25,7 @@ Store the publishing page in `email_source`, and distinct published pattern evid
 `known_emails` entries with `name`, `email` and `email_source`. Run
 `python3 scripts/verify.py <slug>` and show its confidence and source URL. Use DNS MX only;
 do not probe mail servers or use address-checking vendors. For a reported bounce, record it with
-`scripts/build.py mark <slug> BOUNCED` and offer the next distinct person. Don't reuse an
+`python3 scripts/build.py mark <slug> BOUNCED` and offer the next distinct person. Don't reuse an
 `invalid` address. A draft for an EU recipient includes one short line saying where the address
 came from.
 
