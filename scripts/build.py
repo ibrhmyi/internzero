@@ -74,12 +74,12 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
-def problems(c, *, recover_note=False):
+def problems(c):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
     ignored = {"_path"}
-    if recover_note or c.get("status") != "ready":
+    if c.get("status") != "ready":
         ignored.update(("email", "followups"))
     if PLACEHOLDER.search(json.dumps({k: v for k, v in c.items() if k not in ignored})):
         errs.append("placeholder text left in")
@@ -87,7 +87,7 @@ def problems(c, *, recover_note=False):
         first_pending = len(c.get("followups_sent", []))
         if any(PLACEHOLDER.search(text) for text in c.get("followups", [])[first_pending:len(FOLLOWUP_DAYS)]):
             errs.append("placeholder text left in pending follow-up")
-    if c.get("status") == "ready" and not recover_note:
+    if c.get("status") == "ready":
         email = c.get("email") or {}
         subject, body = email.get("subject", "").strip(), email.get("body", "").strip()
         if not subject or not body:
@@ -117,7 +117,7 @@ def apply_ticks(companies):
     f = workspace_path("today.md")
     if not f.exists():
         return []
-    by_slug = {c["slug"]: c for c in companies}
+    by_slug = {c["slug"]: c for c in companies if c.get("slug")}
     done = []
     seen = set()
     fence = 0
@@ -310,38 +310,32 @@ def stats(companies):
     return out
 
 
-def report_problems(companies, *, recover_slug=None, response_slug=None):
-    bad = {}
+def valid_records(companies):
+    valid = []
     for c in companies:
-        candidate = dict(c, followups=[]) if response_slug is not None and c.get("slug") == response_slug else c
-        bad[c["_path"].name] = problems(candidate, recover_note=recover_slug is not None and c.get("slug") == recover_slug)
-    for name, errors in bad.items():
+        errors = problems(c)
         if errors:
-            print(f"✗ {name}: " + "; ".join(errors))
-    return any(bad.values())
+            print(f"✗ {c['_path'].name}: " + "; ".join(errors))
+        else:
+            valid.append(c)
+    return valid
 
 
 def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
         slug, kind = sys.argv[2], sys.argv[3].upper()
-        if kind != "UNDO" and report_problems(
-            companies, recover_slug=slug if kind in ("REWRITE", "SKIP") else None,
-            response_slug=slug if kind in ("AUTO_REPLIED", "REPLIED") else None,
-        ):
-            sys.exit(1)
         c = next((company for company in companies if company.get("slug") == slug), None)
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
-        defer_ticks = kind == "UNDO" and any(problems(company) for company in companies)
-        recorded = [] if defer_ticks else apply_ticks(companies)
+        recorded = apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
         ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
         if not ok:
-            print(f"nothing to change ({c['company']} is {c.get('status', 'research')})")
+            print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
         else:
-            msg = f"recorded: {c['company']} is now {c.get('status')}"
+            msg = f"recorded: {c.get('company') or slug} is now {c.get('status')}"
             days = FOLLOWUP_DAYS
             n = len(c.get("followups_sent", []))
             if c.get("status") == "sent" and n < len(days):
@@ -351,28 +345,25 @@ def main():
                 person = next_contact(c)
                 msg += f"; next contact: {person['name']}" if person else "; research another contact"
             print(msg)
-        if kind == "UNDO" and report_problems(companies):
-            return
-        if defer_ticks:
-            for action in apply_ticks(companies):
-                print("recorded", action)
-        write_pipeline(companies)
-        write_today(companies)
+        valid = valid_records(companies)
+        write_pipeline(valid)
+        write_today(valid)
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "stats":
         print(json.dumps(stats(load()), indent=1))
         return
     companies = load()
-    if report_problems(companies):
-        sys.exit(1)
     if "--check" in sys.argv:
+        if len(valid_records(companies)) != len(companies):
+            sys.exit(1)
         return
     for d in apply_ticks(companies):
         print("recorded", d)
     workspace_path(".").mkdir(parents=True, exist_ok=True)
-    write_pipeline(companies)
-    write_today(companies)
-    print(f"{len(companies)} companies · today.md written")
+    valid = valid_records(companies)
+    write_pipeline(valid)
+    write_today(valid)
+    print(f"{len(valid)} companies · today.md written")
 
 
 if __name__ == "__main__":
