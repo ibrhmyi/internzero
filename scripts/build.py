@@ -201,12 +201,13 @@ def apply_action(c, kind, note=""):
     previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
+    company = c.get("company") or c.get("slug")
     if kind == "SKIP" and c.get("status") in ("ready", "research", "rewrite"):
         c["status"], c["skip_reason"] = "skipped", note
-        note_feedback(f"Skipped {c['company']}" + (f": {note}" if note else ""))
+        note_feedback(f"Skipped {company}" + (f": {note}" if note else ""))
     elif kind == "REWRITE" and c.get("status") in ("ready", "research"):
         c["status"], c["rewrite_note"] = "rewrite", note
-        note_feedback(f"Asked to rewrite {c['company']}" + (f": {note}" if note else ""))
+        note_feedback(f"Asked to rewrite {company}" + (f": {note}" if note else ""))
     elif kind == "SENT" and c.get("status") == "ready" and not problems(c):
         c["status"], c["sent_on"] = "sent", today
         c.pop("followups_sent", None)

@@ -270,6 +270,20 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertNotIn("sent_on", saved)
                 self.assertEqual(build.problems(saved), [])
 
+    def test_skip_and_rewrite_record_when_company_name_is_missing(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.pop("company")
+        for mark, status, feedback in (("REWRITE", "rewrite", "Asked to rewrite acme"), ("SKIP", "skipped", "Skipped acme")):
+            with self.subTest(mark=mark):
+                build.save(company)
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", mark]),
+                      contextlib.redirect_stdout(io.StringIO()) as out):
+                    build.main()
+                self.assertIn("missing company", out.getvalue())
+                self.assertEqual(build.load()[0]["status"], status)
+                self.assertIn(feedback, (self.root / "feedback.md").read_text())
+
     def test_close_with_placeholder_draft_passes_check_and_can_be_undone(self):
         for status in ("rewrite", "skipped"):
             with self.subTest(status=status):
