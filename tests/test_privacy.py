@@ -26,17 +26,17 @@ class PrivacyCheckTest(unittest.TestCase):
         )
 
     def test_accepts_reserved_domains_in_the_index_not_the_worktree(self):
-        self.fixture.write_text("one@EXAMPLE.com two@mx.example.org three@startup.test\n")
+        self.fixture.write_text("one@EXAMPLE.com two@mx.example.org three@startup.test\n", encoding="utf-8")
         self.git("add", "fixture.md")
-        self.fixture.write_text("person@" + "unreserved.dev")
+        self.fixture.write_text("person@" + "unreserved.dev", encoding="utf-8")
         result = self.scan()
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_rejects_non_reserved_domains_without_echoing_the_address(self):
         address = "person@" + "example.com.unreserved.dev"
-        self.fixture.write_text("Contact " + address + ".")
+        self.fixture.write_text("Contact " + address + ".", encoding="utf-8")
         self.git("add", "fixture.md")
-        self.fixture.write_text("person@example.com")
+        self.fixture.write_text("person@example.com", encoding="utf-8")
         for args in ((), ("--all",)):
             with self.subTest(args=args):
                 result = self.scan(*args)
@@ -72,7 +72,7 @@ class PrivacyCheckTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_accepts_dotted_action_pin(self):
-        self.fixture.write_text("uses: actions/checkout@v4.1.1")
+        self.fixture.write_text("uses: actions/checkout@v4.1.1", encoding="utf-8")
         self.git("add", "fixture.md")
         self.assertEqual(self.scan().returncode, 0)
 
