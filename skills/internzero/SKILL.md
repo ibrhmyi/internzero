@@ -15,6 +15,7 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    Run `python3 scripts/build.py --check` before writing anything. If the scripts are missing, ask
    the student to reinstall internzero; if the workspace is unsafe, stop. Data stays in
    `~/.internzero/`, outside Git. Never initialize a repo there, attach a remote, sync or upload it.
+   Use owner-only permissions for workspace files (0600) and directories (0700) you create.
 2. During setup, run `python3 scripts/doctor.py --project "<absolute host project folder>"` from that
    same directory. Show any warnings so the student can unset the named variables or remove the named
    settings, then restart the host to use their account quota. Do not look up API key values or

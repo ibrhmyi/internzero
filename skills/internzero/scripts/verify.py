@@ -162,8 +162,7 @@ def main():
         for person in company.get("contacts", []):
             status = person["deliverability"]
             counts[status] = counts.get(status, 0) + 1
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cache, indent=1), encoding="utf-8")
+    build.workspace_write(path, json.dumps(cache, indent=1))
     print("contacts: " + (", ".join(f"{v} {k}" for k, v in sorted(counts.items())) or "none"))
 
 

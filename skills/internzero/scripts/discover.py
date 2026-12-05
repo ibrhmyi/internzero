@@ -27,8 +27,7 @@ def fetch():
         return json.loads(cache.read_text(encoding="utf-8"))
     data = signals.get(SOURCE, timeout=60)
     companies = json.loads(data)
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(data, encoding="utf-8")
+    build.workspace_write(cache, data)
     return companies
 
 

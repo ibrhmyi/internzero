@@ -10,7 +10,7 @@
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
 """
-import csv, datetime as dt, hashlib, json, re, sys
+import csv, datetime as dt, hashlib, json, os, re, sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -39,6 +39,40 @@ def config():
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def workspace_mkdir(relative):
+    path = workspace_path(relative)
+    root = workspace_path(".")
+    directories = (path, *path.parents)
+    for directory in reversed(directories[:directories.index(root) + 1]):
+        directory.mkdir(mode=0o700, exist_ok=True)
+        directory.chmod(0o700)
+
+
+def workspace_open(relative, *, newline=None):
+    path = workspace_path(relative)
+    workspace_mkdir(path.parent)
+
+    def private_open(name, flags):
+        fd = os.open(name, flags & ~os.O_TRUNC, 0o600)
+        try:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            else:
+                os.chmod(name, 0o600)
+            os.ftruncate(fd, 0)
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd
+
+    return open(path, "w", encoding="utf-8", newline=newline, opener=private_open)
+
+
+def workspace_write(relative, text):
+    with workspace_open(relative) as file:
+        file.write(text)
+
+
 def load():
     out = []
     for p in sorted(workspace_path("companies").glob("*.json")):
@@ -51,9 +85,8 @@ def load():
 
 
 def save(c):
-    path = workspace_path(c["_path"])
-    path.write_text(json.dumps({k: v for k, v in c.items() if k not in ("_path", "_modified")},
-                               indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    workspace_write(c["_path"], json.dumps({k: v for k, v in c.items() if k not in ("_path", "_modified")},
+                                           indent=2, ensure_ascii=False) + "\n")
 
 
 SIGNAL_RANK = {"role": 0, "launch": 1, "funding": 2}
@@ -170,7 +203,7 @@ def note_feedback(line):
     path = workspace_path("feedback.md")
     head = "# What I've told internzero\n\nEvery run reads this. Edit freely.\n\n"
     text = path.read_text(encoding="utf-8") if path.exists() else head
-    path.write_text(text + f"- {dt.date.today().isoformat()}: {line}\n", encoding="utf-8")
+    workspace_write(path, text + f"- {dt.date.today().isoformat()}: {line}\n")
 
 
 def legacy_events(c):
@@ -377,7 +410,7 @@ def next_contact(c):
 def write_pipeline(companies):
     cols = ["slug", "company", "status", "stage", "hq", "contact", "title", "email", "deliverability",
             "address_source", "next_contact", "sent_on", "followups_sent", "replied_on", "website"]
-    with workspace_path("pipeline.csv").open("w", newline="", encoding="utf-8") as f:
+    with workspace_open("pipeline.csv", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
         for c in companies:
@@ -438,7 +471,7 @@ def write_today(companies, *, valid=None, pending=()):
         L += ["## Waiting on reply", ""] + [f"- [ ] REPLIED {c['slug']}: {c['company']} (sent {c['sent_on']})" for c in waiting] + [""]
     if pending:
         L += ["## Checked actions without a matching record", "", *pending, ""]
-    workspace_path("today.md").write_text("\n".join(L), encoding="utf-8")
+    workspace_write("today.md", "\n".join(L))
 
 
 def stats(companies):
@@ -536,7 +569,6 @@ def main():
     recorded, pending = apply_ticks(companies)
     for d in recorded:
         print("recorded", d)
-    workspace_path(".").mkdir(parents=True, exist_ok=True)
     valid = valid_records(companies, recheck_ready="--recheck-ready" in sys.argv)
     write_pipeline(valid)
     write_today(companies, valid=valid, pending=pending)

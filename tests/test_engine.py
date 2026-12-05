@@ -78,6 +78,29 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(result[0]["name"], "Company 3")
         self.assertTrue(all(not row["roles"] for row in result[1:]))
 
+    @unittest.skipUnless(os.name == "posix", "POSIX workspace permissions")
+    def test_workspace_outputs_use_owner_only_permissions(self):
+        company = self.record("acme")
+        old_umask = os.umask(0)
+        try:
+            build.save(company)
+            build.write_pipeline([company])
+            build.write_today([company])
+            build.note_feedback("Private feedback")
+            with patch.object(signals, "get", return_value="[]"):
+                discover.fetch()
+            with patch.object(sys, "argv", ["verify.py", "other"]), contextlib.redirect_stdout(io.StringIO()):
+                verify.main()
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
+        for path in self.root.rglob("*"):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700 if path.is_dir() else 0o600, path)
+        pipeline = self.root / "pipeline.csv"
+        pipeline.chmod(0o644)
+        build.write_pipeline([company])
+        self.assertEqual(pipeline.stat().st_mode & 0o777, 0o600)
+
     def test_git_workspace_and_symlink_escape_are_refused(self):
         self.root.mkdir()
         (self.root / ".git").mkdir()
