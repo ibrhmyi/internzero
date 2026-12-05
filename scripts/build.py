@@ -103,10 +103,9 @@ TICK = re.compile(r"^- \[[xX]\] (SENT|FOLLOWUP|REPLIED|CLOSE) ([a-z0-9-]+)")
 def apply_ticks(companies):
     f = workspace_path("today.md")
     if not f.exists():
-        return []
+        return [], []
     by_slug = {c["slug"]: c for c in companies if c.get("slug")}
-    done = []
-    seen = set()
+    ticks = []
     fence = 0
     for line in f.read_text().splitlines():
         line = line.strip()
@@ -121,11 +120,17 @@ def apply_ticks(companies):
         if fence:
             continue
         m = TICK.match(line)
-        if (m and m.groups() not in seen and m.group(2) in by_slug
-                and apply_action(by_slug[m.group(2)], m.group(1), companies=companies)):
-            seen.add(m.groups())
-            done.append(f"{m.group(1)} {m.group(2)}")
-    return done
+        if m:
+            ticks.append(m.groups())
+    unmatched = sorted({slug for _, slug in ticks if slug not in by_slug})
+    if unmatched:
+        print("Warning: today.md left unchanged; checked actions have no record for: " + ", ".join(unmatched))
+        return [], [f"{kind} {slug}" for kind, slug in ticks]
+    done = []
+    for kind, slug in dict.fromkeys(ticks):
+        if apply_action(by_slug[slug], kind, companies=companies):
+            done.append(f"{kind} {slug}")
+    return done, []
 
 
 def followup_due(c):
@@ -185,12 +190,13 @@ def apply_action(c, kind, note="", *, companies=None):
     previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
+    company = c.get("company") or c.get("slug")
     if kind == "SKIP" and c.get("status") in ("ready", "research", "rewrite"):
         c["status"], c["skip_reason"] = "skipped", note
-        note_feedback(f"Skipped {c['company']}" + (f": {note}" if note else ""))
+        note_feedback(f"Skipped {company}" + (f": {note}" if note else ""))
     elif kind == "REWRITE" and c.get("status") in ("ready", "research"):
         c["status"], c["rewrite_note"] = "rewrite", note
-        note_feedback(f"Asked to rewrite {c['company']}" + (f": {note}" if note else ""))
+        note_feedback(f"Asked to rewrite {company}" + (f": {note}" if note else ""))
     elif kind == "READY" and c.get("status") in ("research", "rewrite"):
         errors = problems(dict(c, status="ready", ready_on=None), companies=companies)
         if errors:
@@ -325,10 +331,11 @@ def main():
         c = next((company for company in companies if company.get("slug") == slug), None)
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
-        recorded = apply_ticks(companies)
+        recorded, pending = apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
-        ok = f"{kind} {c['slug']}" not in recorded and apply_action(
+        action = f"{kind} {slug}"
+        ok = action not in recorded and action not in pending and apply_action(
             c, kind, sys.argv[4] if len(sys.argv) > 4 else "", companies=companies)
         if not ok:
             print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
@@ -345,7 +352,8 @@ def main():
             print(msg)
         valid = valid_records(companies)
         write_pipeline(valid)
-        write_today(companies, valid=valid)
+        if not pending:
+            write_today(companies, valid=valid)
         if kind == "READY" and not ok:
             sys.exit(1)
         return
@@ -357,13 +365,15 @@ def main():
         if len(valid_records(companies)) != len(companies):
             sys.exit(1)
         return
-    for d in apply_ticks(companies):
+    recorded, pending = apply_ticks(companies)
+    for d in recorded:
         print("recorded", d)
     workspace_path(".").mkdir(parents=True, exist_ok=True)
     valid = valid_records(companies)
     write_pipeline(valid)
-    write_today(companies, valid=valid)
-    print(f"{len(valid)} companies · today.md written")
+    if not pending:
+        write_today(companies, valid=valid)
+        print(f"{len(valid)} companies · today.md written")
 
 
 if __name__ == "__main__":
