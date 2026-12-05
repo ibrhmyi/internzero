@@ -9,6 +9,31 @@ from scripts import build, lint, proof, signals
 
 
 class ProofTest(unittest.TestCase):
+    def test_check_merges_result_without_overwriting_a_reply_recorded_during_http(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp) / ".internzero"):
+            path = build.workspace_path("companies/orbit.json")
+            path.parent.mkdir(parents=True)
+            url = "https://example.org/orbit/demo"
+            build.save({"_path": path, "slug": "orbit", "status": "sent", "sent_on": "2026-01-01",
+                        "email": {"proof_rung": 2, "artifact_url": url}})
+
+            def record_reply(*args, **kwargs):
+                company = build.load()[0]
+                self.assertTrue(build.apply_action(company, "REPLIED", "riley@example.org"))
+                response = MagicMock(status=200)
+                response.geturl.return_value = url
+                response.__enter__.return_value = response
+                return response
+
+            with (patch("sys.argv", ["proof.py", "orbit"]),
+                  patch.object(signals, "open_public", side_effect=record_reply),
+                  redirect_stdout(io.StringIO())):
+                self.assertEqual(proof.main(), 0)
+            saved = build.load()[0]
+            self.assertEqual(saved["status"], "replied")
+            self.assertEqual(saved["ledger_events"][-1]["address"], "riley@example.org")
+            self.assertTrue(saved["email"]["artifact_check"]["working"])
+
     def test_check_records_only_a_successful_guarded_response_without_reading_body(self):
         url = "https://example.org/orbit/issues/7"
         artifact = {"proof_rung": 3, "artifact_url": url}
