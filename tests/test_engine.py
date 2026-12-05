@@ -237,6 +237,30 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertNotIn("sent_on", saved)
                 self.assertEqual(build.problems(saved), [])
 
+    def test_close_with_placeholder_draft_passes_check_and_can_be_undone(self):
+        for status in ("rewrite", "skipped"):
+            with self.subTest(status=status):
+                company = self.record("acme", body="TODO")
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                company["status"] = status
+                build.save(company)
+                for args in (["mark", "acme", "CLOSE"], ["--check"], ["mark", "acme", "UNDO"]):
+                    with patch.object(sys, "argv", ["build.py", *args]), contextlib.redirect_stdout(io.StringIO()):
+                        build.main()
+                self.assertEqual(build.load()[0]["status"], status)
+
+    def test_undo_still_saves_when_invalid_records_prevent_rendering(self):
+        company, bad = self.record("acme"), self.record("bad")
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "CLOSE"))
+        bad.pop("slug")
+        build.save(bad)
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual(build.load()[0]["status"], "ready")
+        self.assertFalse((self.root / "pipeline.csv").exists())
+
     def test_replacement_contact_has_its_own_followup_schedule(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
