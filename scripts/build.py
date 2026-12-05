@@ -252,13 +252,14 @@ def block(text):
     return f"{fence}\n{text}\n{fence}"
 
 
-def write_today(companies):
-    ready = sorted([c for c in companies if c.get("status") == "ready" and not problems(c)], key=queue_order)
+def write_today(companies, *, valid=None):
+    eligible = valid if valid is not None else [c for c in companies if not problems(c)]
+    ready = sorted([c for c in eligible if c.get("status") == "ready"], key=queue_order)
     limit = max(0, min(10, int(config().get("daily_limit", 5))))
     today = dt.date.today().isoformat()
     recorded_today = sum(c.get("sent_on") == today for c in companies)
     ready = ready[:max(0, limit - recorded_today)]
-    due = [(c, *followup_due(c)) for c in sorted(companies, key=queue_order) if followup_due(c)]
+    due = [(c, *followup_due(c)) for c in sorted(eligible, key=queue_order) if followup_due(c)]
     n = lambda s: sum(1 for c in companies if c.get("status", "research") == s)
     contacted = sum(bool(c.get("sent_on")) for c in companies)
     L = [f"# internzero: {dt.date.today():%A %d %B %Y}", "",
@@ -289,7 +290,7 @@ def write_today(companies):
                      (f" · {sg['url']}" if sg.get("url") else ""))
         L += ["", f"**Subject:** {c['email']['subject']}", "", block(c["email"]["body"]), "",
               f"- [ ] SENT {c['slug']}", ""]
-    waiting = [c for c in companies if c.get("status") == "sent" and not followup_due(c)]
+    waiting = [c for c in eligible if c.get("status") == "sent" and not followup_due(c)]
     if waiting:
         L += ["## Waiting on reply", ""] + [f"- [ ] REPLIED {c['slug']}: {c['company']} (sent {c['sent_on']})" for c in waiting] + [""]
     workspace_path("today.md").write_text("\n".join(L))
@@ -347,7 +348,7 @@ def main():
             print(msg)
         valid = valid_records(companies)
         write_pipeline(valid)
-        write_today(valid)
+        write_today(companies, valid=valid)
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "stats":
         print(json.dumps(stats(load()), indent=1))
@@ -362,7 +363,7 @@ def main():
     workspace_path(".").mkdir(parents=True, exist_ok=True)
     valid = valid_records(companies)
     write_pipeline(valid)
-    write_today(valid)
+    write_today(companies, valid=valid)
     print(f"{len(valid)} companies · today.md written")
 
 

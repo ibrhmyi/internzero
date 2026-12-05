@@ -117,6 +117,18 @@ class WorkspaceTest(unittest.TestCase):
         with (self.root / "pipeline.csv").open() as f:
             self.assertEqual(next(csv.DictReader(f))["address_source"], "https://example.org")
 
+    def test_daily_cap_counts_first_time_sends_held_out_of_the_queue(self):
+        sent, ready = self.record("acme"), self.record("other")
+        sent["_path"].parent.mkdir(parents=True)
+        sent.update(status="sent", sent_on=days_ago(0), followups=["TODO: draft text"])
+        build.save(sent)
+        build.save(ready)
+        (self.root / "config.json").write_text('{"daily_limit": 1}')
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            build.main()
+        self.assertIn("acme.json: placeholder text left in pending follow-up", out.getvalue())
+        self.assertNotIn("- [ ] SENT other", (self.root / "today.md").read_text())
+
     def test_reported_bounce_invalidates_and_suggests_a_different_person(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
