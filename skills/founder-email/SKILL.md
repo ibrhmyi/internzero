@@ -21,9 +21,28 @@ on a domain with MX. Never invent an address. A guess supplied by the student st
 without independent evidence; do not make up a contact to fill the queue. Skip unknown addresses.
 The sole shared inbox exception is a published founders alias at a company under about 20 people.
 
-Store the publishing page in `email_source`, and distinct published pattern evidence as
-`known_emails` entries with `name`, `email` and `email_source`. Run
-`python3 scripts/verify.py <slug>` and show its confidence and source URL. Use DNS MX only;
+Store candidates in the company record's `contacts` list. Put the publishing page in
+`email_source` for a published address. For a student-supplied unpublished address, set
+`email_confidence` to `guess` (or `likely` for a proposed pattern); the address must be on the
+company website's domain. Store distinct published pattern evidence in company-level
+`known_emails` entries with `name`, `email` and `email_source`. For the published founders
+alias, record a sourced integer `team_size` from 1 through 19 and the page that publishes
+the same-domain alias.
+
+For example, merge these fields into the local record for `sample`:
+
+```json
+{
+  "website": "https://example.org",
+  "team_size": 12,
+  "contacts": [
+    {"name": "Riley Test", "email": "riley@example.org", "email_confidence": "guess"},
+    {"name": "Founders", "email": "founders@example.org", "email_source": "https://example.org/team"}
+  ]
+}
+```
+
+Run `python3 scripts/verify.py sample` and show its confidence and source URL. Use DNS MX only;
 do not probe mail servers or use address-checking vendors. For a reported bounce, record it with
 `python3 scripts/build.py mark <slug> BOUNCED` and offer the next distinct person. Don't reuse an
 `invalid` address. A draft for an EU recipient includes one short line saying where the address

@@ -1,3 +1,6 @@
+import contextlib
+import io
+import json
 import os
 import re
 import subprocess
@@ -5,6 +8,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from scripts import build, signals, verify
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,6 +156,24 @@ class SkillEval(unittest.TestCase):
             commands.extend(line.strip() for block in fenced for line in block.splitlines())
             with self.subTest(skill=path.parent.name):
                 self.assertFalse(any(bare_command.match(command) for command in commands))
+
+    def test_founder_email_example_runs_through_verify(self):
+        body = metadata(SKILLS / "founder-email" / "SKILL.md")[1]
+        example = json.loads(re.search(r"```json\n(.*?)```", body, re.DOTALL).group(1))
+        command = re.search(r"`(python3 scripts/verify\.py [a-z0-9-]+)`", body).group(1).split()
+        with tempfile.TemporaryDirectory() as home, patch.object(build, "ROOT", Path(home) / ".internzero"):
+            path = build.workspace_path("companies/sample.json")
+            path.parent.mkdir(parents=True)
+            build.save({**example, "slug": "sample", "_path": path})
+            with (patch.object(sys, "argv", command[1:]),
+                  patch.object(signals, "page_emails", return_value=["founders@example.org"]),
+                  patch.object(verify, "has_mx", return_value=True),
+                  contextlib.redirect_stdout(io.StringIO())):
+                verify.main()
+            guess, alias = build.load()[0]["contacts"]
+            self.assertEqual((guess["deliverability"], guess["deliverability_source"]), ("guess", "https://example.org"))
+            self.assertEqual((alias["deliverability"], alias["deliverability_source"]),
+                             ("verified", "https://example.org/team"))
 
     def test_grep_finds_no_mail_probing(self):
         result = subprocess.run(
