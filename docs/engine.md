@@ -21,7 +21,8 @@ They use Python 3.10 or newer and no packages. Run the commands below from the i
   supplied guess needs MX and stays a guess unless a distinct published address confirms
   the pattern. Only a directly published address is verified. Avoid shared inboxes other
   than a published founders alias at a company under 20 people.
-- `python3 scripts/build.py --check` validates company records.
+- `python3 scripts/build.py --check` validates company records without changing them. It warns
+  if a READY note needs a review; the next rebuild returns that note to draft in the pipeline.
   `python3 scripts/build.py` writes `pipeline.csv` and `today.md` locally.
   `mark <slug> BOUNCED` invalidates a bounced primary address and suggests the next contact.
   `mark <slug> SENT` only records what the student already did; nothing is delivered.

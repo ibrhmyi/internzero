@@ -74,6 +74,10 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
+def has_approved_review(c):
+    return (c.get("email") or {}).get("founder_review") == "yes"
+
+
 def problems(c, *, companies=(), check_review=True):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
@@ -95,7 +99,7 @@ def problems(c, *, companies=(), check_review=True):
     if c.get("status") == "ready":
         profile = workspace_path("profile.md")
         errs.extend(lint.problems(c, profile.read_text(encoding="utf-8") if profile.exists() else "", companies))
-        if check_review and (c.get("email") or {}).get("founder_review") != "yes":
+        if check_review and not has_approved_review(c):
             errs.append("READY requires a founder review verdict of yes")
         contact = (c.get("contacts") or [{}])[0]
         if (not contact.get("email") or contact.get("deliverability") not in ("verified", "likely", "guess")
@@ -443,15 +447,18 @@ def stats(companies):
     return out
 
 
-def valid_records(companies, *, recheck_ready=False):
+def valid_records(companies, *, recheck_ready=False, persist=True):
     valid = []
     for c in companies:
         errors = problems(c, companies=companies)
-        if errors and recheck_ready and c.get("status") == "ready":
-            print(f"{c['_path'].name}: returned to draft: " + "; ".join(errors))
-            c["status"] = "rewrite"
-            c["ready_before"] = True
-            save(c)
+        if errors and c.get("status") == "ready" and (recheck_ready or not has_approved_review(c)):
+            action = "returned to draft" if persist else "would return to draft"
+            print(f"{c['_path'].name}: {action}: " + "; ".join(errors))
+            if persist:
+                c.update(status="rewrite", ready_before=True)
+                save(c)
+            else:
+                c = dict(c, status="rewrite", ready_before=True)
             errors = problems(c, companies=companies)
         if errors:
             print(f"✗ {c['_path'].name}: " + "; ".join(errors))
@@ -501,7 +508,7 @@ def main():
         return
     companies = load()
     if "--check" in sys.argv:
-        if len(valid_records(companies)) != len(companies):
+        if len(valid_records(companies, persist=False)) != len(companies):
             sys.exit(1)
         return
     recorded, pending = apply_ticks(companies)

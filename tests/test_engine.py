@@ -168,6 +168,28 @@ class WorkspaceTest(unittest.TestCase):
                     self.assertIn("READY requires a founder review verdict of yes", out.getvalue())
                 self.assertEqual(build.load()[0]["status"], "ready" if verdict == "yes" else "research")
 
+    def test_legacy_ready_without_review_is_kept_in_pipeline_as_draft(self):
+        company = self.record("legacy")
+        company["_path"].parent.mkdir(parents=True)
+        del company["email"]["founder_review"]
+        build.save(company)
+
+        with (patch.object(sys, "argv", ["build.py", "--check"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("would return to draft: READY requires a founder review verdict of yes", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "ready")
+
+        with (patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("returned to draft: READY requires a founder review verdict of yes", out.getvalue())
+        saved = build.load()[0]
+        self.assertEqual((saved["status"], saved["ready_before"]), ("rewrite", True))
+        self.assertEqual(saved["email"], company["email"])
+        self.assertNotIn("SENT legacy", (self.root / "today.md").read_text(encoding="utf-8"))
+        with (self.root / "pipeline.csv").open(encoding="utf-8") as rows:
+            self.assertEqual([(row["slug"], row["status"]) for row in csv.DictReader(rows)], [("legacy", "rewrite")])
+
     def test_recheck_ready_returns_stale_notes_to_draft_and_refreshes_the_queue(self):
         stale, valid, reported = (self.record(slug) for slug in ("stale", "valid", "reported"))
         companies = [stale, valid, reported]
