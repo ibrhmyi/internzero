@@ -110,7 +110,7 @@ def problems(c):
 
 
 # ---------- recording what the person did ----------
-TICK = re.compile(r"^- \[[xX]\] (SENT|FOLLOWUP|REPLIED|CLOSE) ([a-z0-9-]+)")
+TICK = re.compile(r"^- \[[xX]\] (SENT|FOLLOWUP|REPLIED|CLOSE) (.+?)(?=: |$)")
 
 
 def apply_ticks(companies):
