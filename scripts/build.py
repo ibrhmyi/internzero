@@ -73,13 +73,16 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
-def problems(c):
+def problems(c, *, recover_note=False):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
-    if re.search(r"TODO|TBD|lorem|\[\[", json.dumps({k: v for k, v in c.items() if k != "_path"})):
+    ignored = {"_path"}
+    if recover_note or c.get("status") in ("rewrite", "skipped"):
+        ignored.update(("email", "followups"))
+    if re.search(r"TODO|TBD|lorem|\[\[", json.dumps({k: v for k, v in c.items() if k not in ignored})):
         errs.append("placeholder text left in")
-    if c.get("status") == "ready":
+    if c.get("status") == "ready" and not recover_note:
         email = c.get("email") or {}
         subject, body = email.get("subject", "").strip(), email.get("body", "").strip()
         if not subject or not body:
@@ -112,8 +115,20 @@ def apply_ticks(companies):
     by_slug = {c["slug"]: c for c in companies}
     done = []
     seen = set()
+    fence = 0
     for line in f.read_text().splitlines():
-        m = TICK.match(line.strip())
+        line = line.strip()
+        backticks = re.match(r"`{3,}", line)
+        if backticks:
+            length = backticks.end()
+            if not fence:
+                fence = length
+            elif length >= fence and length == len(line):
+                fence = 0
+            continue
+        if fence:
+            continue
+        m = TICK.match(line)
         if m and m.groups() not in seen and m.group(2) in by_slug and apply_action(by_slug[m.group(2)], m.group(1)):
             seen.add(m.groups())
             done.append(f"{m.group(1)} {m.group(2)}")
@@ -141,9 +156,22 @@ def note_feedback(line):
 def apply_action(c, kind, note=""):
     """Record an action the student already took; never deliver a note."""
     if kind == "UNDO":
-        previous = c.pop("_undo", None)
+        previous = c.get("_undo")
         if previous is not None:
+            if "contacts" in previous:
+                original = previous["contacts"][0]
+                primary = (c.get("contacts") or [{}])[0]
+                if any(primary.get(key) != original.get(key) for key in ("name", "email")):
+                    return False
+                for key in ("deliverability", "bounced", "deliverability_note"):
+                    if key in original:
+                        primary[key] = original[key]
+                    else:
+                        primary.pop(key, None)
+            del c["_undo"]
             for field, value in previous.items():
+                if field == "contacts":
+                    continue
                 if value is None:
                     c.pop(field, None)
                 else:
@@ -157,8 +185,6 @@ def apply_action(c, kind, note=""):
         return True
 
     fields = ("status", "skip_reason", "rewrite_note", "sent_on", "followups_sent", "replied_on")
-    if kind == "BOUNCED":
-        fields += ("contacts",)
     previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
@@ -175,11 +201,12 @@ def apply_action(c, kind, note=""):
     elif kind == "FOLLOWUP" and followup_due(c):
         c.setdefault("followups_sent", []).append(today)
     elif kind == "BOUNCED" and c.get("status") == "sent" and c.get("contacts"):
+        previous["contacts"] = [deepcopy(c["contacts"][0])]
         c["contacts"][0].update(deliverability="invalid", bounced=True, deliverability_note="reported bounce")
         c["status"] = "research"
     elif kind == "REPLIED" and c.get("status") == "sent":
         c["status"], c["replied_on"] = "replied", today
-    elif kind == "CLOSE":
+    elif kind == "CLOSE" and c.get("status") != "closed":
         c["status"] = "closed"
     else:
         return False
@@ -211,7 +238,9 @@ def write_pipeline(companies):
 
 
 def block(text):
-    return "```\n" + (text or "").strip() + "\n```"
+    text = (text or "").strip()
+    fence = "`" * (1 + max((len(run) for run in re.findall(r"`{3,}", text)), default=2))
+    return f"{fence}\n{text}\n{fence}"
 
 
 def write_today(companies):
@@ -272,8 +301,9 @@ def stats(companies):
     return out
 
 
-def report_problems(companies):
-    bad = {c["_path"].name: problems(c) for c in companies}
+def report_problems(companies, *, recover_slug=None):
+    bad = {c["_path"].name: problems(c, recover_note=c.get("slug") == recover_slug and recover_slug is not None)
+           for c in companies}
     for name, errors in bad.items():
         if errors:
             print(f"✗ {name}: " + "; ".join(errors))
@@ -283,16 +313,17 @@ def report_problems(companies):
 def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
-        if report_problems(companies):
+        slug, kind = sys.argv[2], sys.argv[3].upper()
+        if report_problems(companies, recover_slug=slug if kind in ("REWRITE", "SKIP") else None):
             sys.exit(1)
         by = {c["slug"]: c for c in companies}
-        c = by.get(sys.argv[2])
+        c = by.get(slug)
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
-        for action in apply_ticks(companies):
+        recorded = apply_ticks(companies)
+        for action in recorded:
             print("recorded", action)
-        kind = sys.argv[3].upper()
-        ok = apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
+        ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
         if not ok:
             print(f"nothing to change ({c['company']} is {c.get('status', 'research')})")
         else:

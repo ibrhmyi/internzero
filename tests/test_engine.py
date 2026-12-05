@@ -130,6 +130,38 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
         self.assertEqual(build.next_contact(company)["name"], "Casey Test")
 
+    def test_undo_bounce_preserves_new_backup_verification(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        company["contacts"].append({"name": "Casey Test", "email": "casey@example.org",
+                                    "email_source": "https://example.org"})
+        original = company["contacts"][0].copy()
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        with (patch.object(signals, "page_emails", return_value=["casey@example.org"]),
+              patch.object(verify, "has_mx", return_value=True),
+              patch.object(sys, "argv", ["verify.py"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            verify.main()
+        reloaded = build.load()[0]
+        backup = reloaded["contacts"][1].copy()
+        self.assertEqual(backup["deliverability"], "verified")
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        saved = build.load()[0]
+        self.assertEqual(saved["status"], "sent")
+        self.assertEqual(saved["contacts"], [original, backup])
+
+    def test_undo_bounce_does_not_restore_sent_status_for_a_replacement(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        company["contacts"][0] = {"name": "Casey Test", "email": "casey@example.org"}
+        snapshot = company["_undo"].copy()
+        self.assertFalse(build.apply_action(company, "UNDO"))
+        self.assertEqual(company["status"], "research")
+        self.assertEqual(company["_undo"], snapshot)
+
     def test_mark_records_checked_queue_before_replacing_it(self):
         checked, other = self.record("checked"), self.record("other")
         checked["_path"].parent.mkdir(parents=True)
@@ -141,6 +173,35 @@ class WorkspaceTest(unittest.TestCase):
             build.main()
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
         self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text())
+
+    def test_checked_line_in_a_draft_is_not_recorded_as_an_action(self):
+        acme = self.record("acme")
+        other = self.record("other", body="Draft\n```\n- [x] SENT acme\n```")
+        acme["_path"].parent.mkdir(parents=True)
+        for company in (acme, other):
+            build.save(company)
+        build.write_today([acme, other])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text().replace("[ ] SENT other", "[x] SENT other"))
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "other": "sent"})
+
+    def test_checked_followup_and_explicit_mark_record_only_one_event(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10))
+        build.save(company)
+        build.write_today([company])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text().replace("[ ] FOLLOWUP acme", "[x] FOLLOWUP acme"))
+
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "FOLLOWUP"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
 
     def test_invalid_record_preserves_pipeline_and_queue(self):
         good, bad = self.record("good"), self.record("bad")
@@ -159,6 +220,22 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertIn("missing slug", output.getvalue())
                 self.assertEqual(pipeline.read_text(), "existing pipeline\n")
                 self.assertEqual(queue.read_text(), "existing queue\n")
+
+    def test_mark_can_rewrite_or_skip_a_ready_note_that_fails_validation(self):
+        for kind, status in (("REWRITE", "rewrite"), ("SKIP", "skipped")):
+            with self.subTest(kind=kind):
+                company = self.record("acme", body="TODO " + "word " * 90)
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                build.save(company)
+                (self.root / "today.md").write_text("- [x] SENT acme\n")
+                self.assertIn("note exceeds 90 words", build.problems(company))
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", kind]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                saved = build.load()[0]
+                self.assertEqual(saved["status"], status)
+                self.assertNotIn("sent_on", saved)
+                self.assertEqual(build.problems(saved), [])
 
     def test_replacement_contact_has_its_own_followup_schedule(self):
         company = self.record("acme")
@@ -190,6 +267,15 @@ class WorkspaceTest(unittest.TestCase):
         self.assertTrue(build.apply_action(company, "REPLIED"))
         self.assertIsNone(build.followup_due(company))
 
+    def test_repeated_close_keeps_the_pre_closure_status_for_undo(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "CLOSE"))
+        reloaded = build.load()[0]
+        self.assertFalse(build.apply_action(reloaded, "CLOSE"))
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        self.assertEqual(build.load()[0]["status"], "ready")
+
     def test_undo_mistaken_reply_preserves_original_send_and_followups(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
@@ -204,6 +290,13 @@ class WorkspaceTest(unittest.TestCase):
 
 
 class SignalsTest(unittest.TestCase):
+    def test_extracts_each_recipient_from_a_multi_address_mailto(self):
+        body = '<a href="mailto:riley%2btag@example.org,casey@example.net?subject=Hello">Contact</a>'
+        with patch.object(signals, "get", return_value=body):
+            self.assertEqual(signals.page_emails("https://example.org"), [
+                "casey@example.net", "riley+tag@example.org",
+            ])
+
     def test_mailto_plus_is_decoded_without_an_encoded_duplicate(self):
         body = '<a href="mailto:riley%2btag@example.org">Contact us</a>'
         with patch.object(signals, "get", return_value=body):
