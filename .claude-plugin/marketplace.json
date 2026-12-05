@@ -1,0 +1,13 @@
+{
+  "name": "internzero",
+  "owner": {
+    "name": "Ibrahim"
+  },
+  "plugins": [
+    {
+      "name": "internzero",
+      "source": "./",
+      "description": "An agent skill for CS students looking for unposted startup internships."
+    }
+  ]
+}

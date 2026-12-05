@@ -1,8 +1,5 @@
 {
-  "crons": [
-    {
-      "path": "/warmdoor/api/cron/daily-batch",
-      "schedule": "0 21 * * *"
-    }
-  ]
+  "git": {
+    "deploymentEnabled": false
+  }
 }
