@@ -43,5 +43,5 @@ confirmed student fact on its own line in `profile.md` (bullets are fine) and us
 wording in the note. The offline gate checks that evidence is present and matches the text;
 the student and agent still check that pages actually support the claims and artifact links work.
 For similarity it rejects a shared ten-word run anywhere in the saved notes, or a matching
-four-word opener or subject (ignoring the company name) in the three most recent notes.
+four-word opener or three-word subject pattern (normalizing the company name) in the three preceding notes.
 Recency uses the ready timestamp, falling back to the record's modification time for older notes.

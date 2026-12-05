@@ -27,6 +27,8 @@ CALL_ASK = re.compile(
     r"|(?:do you have|would you have) 15 minutes (?:to talk|for a call)) this week\?", re.I,
 )
 IDEA = re.compile(r"^(?:i could |i would start by |i'd start by |one idea is to )", re.I)
+STUDENT_CLAIM = re.compile(r"\b(?:i (?:am|built|made|wrote|shipped|led|have|graduate|implemented|created|developed)"
+                           r"|i'm|i've|my (?:work|project|tool|graduation))\b")
 LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}(?:/[^\s<>]*)?(?![\w.]))", re.I)
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)
@@ -57,6 +59,10 @@ def opener_pattern(text, company):
     return pattern(text, company)[:4]
 
 
+def subject_pattern(text, company):
+    return pattern(text, company)[:3]
+
+
 def pattern(text, company):
     text, company = normalized(text), normalized(company)
     if company:
@@ -68,11 +74,12 @@ def unique_note(record, others):
     email = record["email"]
     opener = next(iter(units(email["body"])), "")
     company = record.get("company", "")
-    subject = pattern(email["subject"], company)
+    subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
     tokens = words(email["body"])
     runs = {tuple(tokens[i:i + 10]) for i in range(len(tokens) - 9)}
-    recent = sorted(others, key=lambda c: (c.get("ready_on") or "", c.get("_modified", 0)), reverse=True)[:3]
+    prior = [c for c in others if not record.get("ready_on") or (c.get("ready_on") or "") < record["ready_on"]]
+    recent = sorted(prior, key=lambda c: (c.get("ready_on") or "", c.get("_modified", 0)), reverse=True)[:3]
     for other in others:
         note = other["email"]
         tokens = words(note.get("body") or "")
@@ -80,7 +87,7 @@ def unique_note(record, others):
             return False
     for other in recent:
         note, name = other["email"], other.get("company", "")
-        if subject == pattern(note.get("subject") or "", name):
+        if subject == subject_pattern(note.get("subject") or "", name):
             return False
         other_opener = next(iter(units(note.get("body") or "")), "")
         if first == opener_pattern(other_opener, name):
@@ -119,9 +126,10 @@ def problems(record, profile, companies=()):
             errors.append("note link must be public and untracked")
             break
 
+    facts = profile_facts(profile)
     company_details = {normalized(detail["text"]) for detail in email.get("company_details", [])
                        if detail.get("text") and detail.get("url") in record.get("sources", [])
-                       and public_url(detail["url"])}
+                       and public_url(detail["url"]) and not STUDENT_CLAIM.search(normalized(detail["text"]))}
     if not opener or normalized(opener) not in company_details:
         errors.append("opening needs a sourced company detail")
 
@@ -131,10 +139,11 @@ def problems(record, profile, companies=()):
     elif CALL_ASK.fullmatch(asks[0]) is None:
         errors.append("ask must be for a 15-minute call this week")
 
-    backed = company_details | profile_facts(profile)
-    if any(normalized(piece) not in backed and piece not in asks and not IDEA.match(normalized(piece))
-           and not LINK.fullmatch(piece) and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,")
-           for piece in pieces[1:]):
+    backed = company_details | facts
+    if ((STUDENT_CLAIM.search(normalized(subject)) and normalized(subject) not in facts)
+            or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
+                   and not (IDEA.match(normalized(piece)) and not STUDENT_CLAIM.search(normalized(piece)))
+                   and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,") for piece in pieces[1:])):
         errors.append("claim without company or profile evidence")
 
     others = [c for c in companies if c.get("slug") != record.get("slug")
@@ -157,7 +166,8 @@ def main():
     record = next((c for c in companies if c.get("slug") == args.slug), None)
     if record is None:
         parser.error(f"no company {args.slug}")
-    errors = build.problems(dict(record, status="ready"), companies=companies)
+    candidate = record if record.get("status") == "ready" else dict(record, status="ready", ready_on=None)
+    errors = build.problems(candidate, companies=companies)
     for error in errors:
         print(error)
     if errors:
