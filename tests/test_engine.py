@@ -215,6 +215,26 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
         self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
 
+    def test_unmatched_tick_preserves_queue_and_avoids_replaying_followups(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10))
+        build.save(company)
+        queue = self.root / "today.md"
+        original = "- [x] FOLLOWUP acme\n- [x] SENT missing\n"
+        queue.write_text(original)
+        for args in ([], ["mark", "acme", "FOLLOWUP"]):
+            with patch.object(sys, "argv", ["build.py", *args]), contextlib.redirect_stdout(io.StringIO()) as out:
+                build.main()
+            self.assertIn("checked actions have no record for: missing", out.getvalue())
+            self.assertEqual(queue.read_text(), original)
+            self.assertNotIn("followups_sent", build.load()[0])
+        build.save(self.record("missing"))
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
+
     def test_invalid_record_is_omitted_without_blocking_other_records(self):
         good, bad = self.record("good"), self.record("bad")
         good["_path"].parent.mkdir(parents=True)
