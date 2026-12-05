@@ -203,7 +203,10 @@ def apply_action(c, kind, note="", *, companies=None):
             print(f"✗ {c['slug']}: " + "; ".join(errors))
             return False
         c["status"], c["ready_on"] = "ready", dt.datetime.now(dt.timezone.utc).isoformat()
-    elif kind == "SENT" and c.get("status") == "ready" and not problems(c, companies=companies):
+    elif kind == "SENT" and c.get("status") == "ready":
+        errors = problems(c, companies=companies)
+        if errors:
+            print(f"Warning: recording reported send for {c['slug']} despite: " + "; ".join(errors))
         c["status"], c["sent_on"] = "sent", today
         c.pop("followups_sent", None)
         c.pop("replied_on", None)

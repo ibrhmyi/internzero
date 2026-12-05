@@ -137,8 +137,25 @@ class WorkspaceTest(unittest.TestCase):
         company = build.load()[0]
         company["email"]["body"] = company["email"]["body"].replace("flags", "finds")
         build.save(company)
-        self.assertFalse(build.apply_action(company, "SENT"))
         self.assertIn("opening needs a sourced company detail", build.problems(company))
+        self.assertFalse(build.apply_action(company, "READY"))
+
+    def test_checked_send_is_recorded_with_warning_even_if_the_draft_now_fails(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        build.save(company)
+        build.write_today([company])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text().replace("[ ] SENT acme", "[x] SENT acme"))
+        company["email"]["body"] = "TODO"
+        build.save(company)
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            build.main()
+        self.assertIn("Warning: recording reported send for acme", out.getvalue())
+        self.assertIn("opening needs a sourced company detail", out.getvalue())
+        saved = build.load()[0]
+        self.assertEqual((saved["status"], saved["sent_on"]), ("sent", days_ago(0)))
+        self.assertNotIn("[x] SENT acme", queue.read_text())
 
     def test_ready_checks_similarity_against_the_saved_workspace(self):
         company, recent = self.record("acme"), self.record("recent")
@@ -317,7 +334,6 @@ class WorkspaceTest(unittest.TestCase):
                 company = self.record("acme", body="TODO " + "word " * 90)
                 company["_path"].parent.mkdir(parents=True, exist_ok=True)
                 build.save(company)
-                (self.root / "today.md").write_text("- [x] SENT acme\n")
                 self.assertIn("note exceeds 90 words", build.problems(company))
                 with (patch.object(sys, "argv", ["build.py", "mark", "acme", kind]),
                       contextlib.redirect_stdout(io.StringIO())):
