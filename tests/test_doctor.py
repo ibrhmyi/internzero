@@ -1,5 +1,7 @@
 import contextlib
 import io
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -12,10 +14,25 @@ class NamesOnly(dict):
 
 
 class DoctorTests(unittest.TestCase):
-    def check(self, **env):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name) / "home"
+        self.project = Path(directory.name) / "project"
+
+    def write(self, root, relative, content):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def check(self, project=None, **env):
         output = io.StringIO()
-        with patch.object(doctor.os, "environ", NamesOnly(env)), contextlib.redirect_stdout(output):
-            doctor.main()
+        with (patch.object(doctor.os, "environ", NamesOnly(env)),
+              patch.object(Path, "home", return_value=self.home),
+              patch.object(Path, "cwd", return_value=self.project),
+              contextlib.redirect_stdout(output)):
+            doctor.main(project)
         return output.getvalue()
 
     def test_no_api_keys(self):
@@ -35,3 +52,32 @@ class DoctorTests(unittest.TestCase):
 
     def test_empty_but_set_key(self):
         self.assertIn("unset GEMINI_API_KEY", self.check(GEMINI_API_KEY=""))
+
+    def test_saved_keys_identify_the_file_and_key_not_the_value(self):
+        configs = (
+            (self.home, ".gemini/.env", "# GOOGLE_API_KEY=ignored\nGEMINI_API_KEY=sentinel-secret",
+             "GEMINI_API_KEY (line 2)"),
+            (self.project, ".gemini/.env", 'export GOOGLE_API_KEY="sentinel-secret"', "GOOGLE_API_KEY (line 1)"),
+            (self.home, ".claude/settings.json", '{"env":{"ANTHROPIC_API_KEY":"sentinel-secret"}}',
+             "env.ANTHROPIC_API_KEY"),
+            (self.project, ".claude/settings.local.json", '{"apiKeyHelper":"sentinel-secret"}', "apiKeyHelper"),
+            (self.home, ".codex/auth.json", '{"OPENAI_API_KEY":"sentinel-secret"}', "OPENAI_API_KEY"),
+            (self.home, ".codex/config.toml", 'OPENAI_API_KEY = "sentinel-secret"', "OPENAI_API_KEY (line 1)"),
+        )
+        for root, file, content, key in configs:
+            path = self.write(root, file, content)
+            self.assertIn(f"Remove {key} from {path}", self.check())
+        self.assertNotIn("sentinel-secret", self.check())
+
+    def test_oauth_and_mentions_of_keys_do_not_warn(self):
+        self.write(self.home, ".codex/auth.json", '{"auth_mode":"chatgpt","OPENAI_API_KEY":null}')
+        self.write(self.home, ".gemini/.env", "# GEMINI_API_KEY=comment\nOTHER=GOOGLE_API_KEY=embedded")
+        self.write(self.project, ".claude/settings.json",
+                   r'{"someValue":"\"apiKeyHelper\": \"not-a-setting\"","ANTHROPIC_API_KEY":"wrong-location"}')
+        self.assertEqual(self.check(), "")
+
+    def test_explicit_project_overrides_current_directory(self):
+        other = self.project.parent / "other"
+        path = self.write(other, ".gemini/.env", "GOOGLE_API_KEY=sentinel-secret")
+        self.assertIn(f"Remove GOOGLE_API_KEY (line 1) from {path}", self.check(project=other))
+        self.assertEqual(self.check(), "")

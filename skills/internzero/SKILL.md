@@ -14,9 +14,10 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    `scripts/build.py` before writing anything and run its `--check` from that copy. If the engine is
    missing, ask the student to locate their checkout; if the workspace is unsafe, stop. Data stays in
    `~/.internzero/`, outside Git. Never initialize a repo there, attach a remote, sync or upload it.
-2. During setup, run `python3 scripts/doctor.py` from that same checkout. Show any warnings to the
-   student so they can unset the named variables and restart the host to use their account quota.
-   Do not look up API key values or change the environment yourself.
+2. During setup, run `python3 scripts/doctor.py --project "<host project folder>"` from that same
+   checkout. Show any warnings so the student can unset the named variables or remove the named
+   settings, then restart the host to use their account quota. Do not look up API key values or
+   change the environment yourself.
 3. Ask for a resume and one sentence about the work they want. If needed, use one follow-up
    question for missing essentials or the first company. Save confirmed facts in `profile.md`:
    graduation date, availability, a small proof bank with real links, and a voice sample (their

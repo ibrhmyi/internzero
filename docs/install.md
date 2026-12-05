@@ -21,10 +21,11 @@ If the host can't find `scripts/`, keep a trusted source checkout available
 The [engine](engine.md) looks for student data under `~/.internzero/`, not in the project.
 
 For account quota rather than API billing, check your host's authentication settings. Setup runs
-`python3 scripts/doctor.py` from the source checkout. It warns about `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY` in the host environment without reading
-their values. If it warns, run the suggested `unset` command in the shell that starts the host and
-restart the host. The check doesn't verify which account or plan the host is using.
+`python3 scripts/doctor.py --project "<host project folder>"` from the source checkout. It warns about `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY` in the host environment and looks for
+saved API configuration in standard Claude Code, Codex and Gemini CLI files. It reports names
+and locations, never key values. If it warns, follow the suggested `unset` command or remove
+the named setting, then restart the host and sign in. The check doesn't verify your plan.
 
 > Here's my resume, find me 5 startups to email.
 
