@@ -11,7 +11,7 @@ import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import build, discover, signals, verify
+from scripts import build, discover, lint, signals, verify
 
 
 def days_ago(days):
@@ -78,26 +78,80 @@ class WorkspaceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside any Git workspace"):
             build.load()
 
-    def record(self, slug, body="I tried your compiler. Could we talk this week?"):
+    def record(self, slug, body=None):
         site = "https://example.org"
+        topic = "Trace" + slug.replace("-", "")
+        detail = f"{topic} flags cyclic imports in {topic} modules."
+        if body is None:
+            body = f"{detail} Could we talk for 15 minutes this week?"
         return {
             "_path": self.root / "companies" / f"{slug}.json", "slug": slug, "company": slug,
             "website": site, "hq": "San Francisco", "stage": "Seed", "sources": [site],
             "signal": {"type": "role", "url": site, "posted": days_ago(1)}, "status": "ready",
-            "email": {"subject": "Your compiler", "body": body},
+            "email": {"subject": f"{topic} diagnostics", "body": body,
+                      "company_details": [{"text": detail, "url": site}]},
             "contacts": [{"name": "Riley Test", "title": "CTO", "email": "riley@example.org",
                           "deliverability": "verified", "deliverability_source": site}],
         }
 
     def test_basic_note_gate_at_90_words_and_no_funding_opener_after_greeting(self):
+        ask = "Could we talk for 15 minutes this week?"
         for body, reason in [
-            (" ".join(["word"] * 90), None),
+            (" ".join(["word"] * (90 - len(ask.split()))) + ". " + ask, None),
             (" ".join(["word"] * 91), "note exceeds 90 words"),
             ("Hi Riley,\n\nCongrats on the seed round. I tried your compiler.", "funding congratulation opener"),
         ]:
             with self.subTest(reason=reason):
-                errors = build.problems(self.record("acme", body))
-                self.assertEqual(errors, [reason] if reason else [])
+                company = self.record("acme", body)
+                if reason is None:
+                    company["email"]["company_details"][0]["text"] = body.partition(".")[0] + "."
+                errors = build.problems(company)
+                if reason:
+                    self.assertIn(reason, errors)
+                else:
+                    self.assertEqual(errors, [])
+
+    def test_cli_lint_and_ready_require_evidence_and_lint_the_revised_opening(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company["status"] = "research"
+        company["email"]["body"] += " I graduate in May."
+        build.save(company)
+        with patch.object(sys, "argv", ["lint.py", "acme"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(lint.main(), 1)
+        self.assertIn("claim without company or profile evidence", out.getvalue())
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "READY"]),
+              contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as exc):
+            build.main()
+        self.assertEqual(exc.exception.code, 1)
+        self.assertEqual(build.load()[0]["status"], "research")
+        self.assertNotIn("SENT acme", (self.root / "today.md").read_text())
+        (self.root / "profile.md").write_text("- I graduate in May.\n")
+        with patch.object(sys, "argv", ["lint.py", "acme"]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(lint.main(), 0)
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "READY"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual(build.load()[0]["status"], "ready")
+        self.assertIn("- [ ] SENT acme", (self.root / "today.md").read_text())
+        company = build.load()[0]
+        company["email"]["body"] = company["email"]["body"].replace("flags", "finds")
+        build.save(company)
+        self.assertFalse(build.apply_action(company, "SENT"))
+        self.assertIn("opening needs a sourced company detail", build.problems(company))
+
+    def test_ready_checks_similarity_against_the_saved_workspace(self):
+        company, recent = self.record("acme"), self.record("recent")
+        company["_path"].parent.mkdir(parents=True)
+        recent.update(status="sent", ready_on="2025-01-01")
+        company["status"] = "research"
+        company["email"]["subject"] = recent["email"]["subject"]
+        build.save(company)
+        build.save(recent)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(build.apply_action(company, "READY"))
+        self.assertIn("note too similar to another note", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "research")
 
     def test_queue_orders_signals_caps_ready_notes_and_keeps_outputs_local(self):
         records = [self.record(f"company-{i}") for i in range(12)]
@@ -176,16 +230,19 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_checked_line_in_a_draft_is_not_recorded_as_an_action(self):
         acme = self.record("acme")
-        other = self.record("other", body="Draft\n```\n- [x] SENT acme\n```")
+        other = self.record("other")
+        sent = self.record("sent")
+        sent.update(status="sent", sent_on=days_ago(4), followups=["Draft\n```\n- [x] SENT acme\n```"])
         acme["_path"].parent.mkdir(parents=True)
-        for company in (acme, other):
+        for company in (acme, other, sent):
             build.save(company)
-        build.write_today([acme, other])
+        build.write_today([acme, other, sent])
         queue = self.root / "today.md"
         queue.write_text(queue.read_text().replace("[ ] SENT other", "[x] SENT other"))
         with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
             build.main()
-        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "other": "sent"})
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()},
+                         {"acme": "ready", "other": "sent", "sent": "sent"})
 
     def test_checked_followup_and_explicit_mark_record_only_one_event(self):
         company = self.record("acme")

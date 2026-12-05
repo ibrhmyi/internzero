@@ -3,7 +3,7 @@
 
   python3 scripts/build.py --check
   python3 scripts/build.py
-  python3 scripts/build.py mark <slug> <SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|UNDO>
+  python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|UNDO>
   python3 scripts/build.py stats
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
@@ -13,13 +13,14 @@ from copy import deepcopy
 from pathlib import Path
 
 if __package__:
+    from . import lint
     from .signals import public_url
 else:
+    import lint
     from signals import public_url
 
 ROOT = Path.home() / ".internzero"
 REQUIRED = ("slug", "company", "website", "hq", "stage", "sources")
-MAX_WORDS = 90
 FOLLOWUP_DAYS = (4, 10)
 
 
@@ -42,20 +43,18 @@ def load():
         p = workspace_path(p)
         c = json.loads(p.read_text())
         c["_path"] = p
+        c["_modified"] = p.stat().st_mtime_ns
         out.append(c)
     return out
 
 
 def save(c):
     path = workspace_path(c["_path"])
-    path.write_text(json.dumps({k: v for k, v in c.items() if k != "_path"}, indent=2, ensure_ascii=False) + "\n")
+    path.write_text(json.dumps({k: v for k, v in c.items() if k not in ("_path", "_modified")},
+                               indent=2, ensure_ascii=False) + "\n")
 
 
-BANNED = ["hope this finds you", "i'm passionate", "i am passionate", "i came across", "pick your brain",
-          "synergy", "rockstar", "ninja", "circle back", "touch base", "i'm reaching out", "i am reaching out",
-          "dream company", "huge fan"]
 SIGNAL_RANK = {"role": 0, "launch": 1, "funding": 2}
-FUNDING_OPENER = re.compile(r"\b(?:congrats|congratulations)\b.*\b(?:round|funding|raising|raise|series|seed)\b", re.I)
 PLACEHOLDER = re.compile(r"TODO|TBD|lorem|\[\[")
 
 
@@ -74,11 +73,11 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
-def problems(c):
+def problems(c, *, companies=()):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
-    ignored = {"_path"}
+    ignored = {"_path", "_modified"}
     if c.get("status") != "ready":
         ignored.update(("email", "followups"))
     if PLACEHOLDER.search(json.dumps({k: v for k, v in c.items() if k not in ignored})):
@@ -88,20 +87,8 @@ def problems(c):
         if any(PLACEHOLDER.search(text) for text in c.get("followups", [])[first_pending:len(FOLLOWUP_DAYS)]):
             errs.append("placeholder text left in pending follow-up")
     if c.get("status") == "ready":
-        email = c.get("email") or {}
-        subject, body = email.get("subject", "").strip(), email.get("body", "").strip()
-        if not subject or not body:
-            errs.append("missing note or subject")
-        if len(body.split()) > MAX_WORDS:
-            errs.append(f"note exceeds {MAX_WORDS} words")
-        hits = sorted({phrase for t in [subject, body, *c.get("followups", [])]
-                       for phrase in BANNED if phrase in t.lower()})
-        if hits:
-            errs.append("banned phrasing: " + ", ".join(hits))
-        content = re.sub(r"^(?:hi|hello|hey) [^\n.!?]+[,!:]\s*\n+", "", body, count=1, flags=re.I)
-        opener = re.split(r"[.!?\n]", content, maxsplit=1)[0]
-        if FUNDING_OPENER.search(opener):
-            errs.append("funding congratulation opener")
+        profile = workspace_path("profile.md")
+        errs.extend(lint.problems(c, profile.read_text() if profile.exists() else "", companies))
         contact = (c.get("contacts") or [{}])[0]
         if (not contact.get("email") or contact.get("deliverability") not in ("verified", "likely", "guess")
                 or not public_url(contact.get("deliverability_source", ""))):
@@ -134,7 +121,8 @@ def apply_ticks(companies):
         if fence:
             continue
         m = TICK.match(line)
-        if m and m.groups() not in seen and m.group(2) in by_slug and apply_action(by_slug[m.group(2)], m.group(1)):
+        if (m and m.groups() not in seen and m.group(2) in by_slug
+                and apply_action(by_slug[m.group(2)], m.group(1), companies=companies)):
             seen.add(m.groups())
             done.append(f"{m.group(1)} {m.group(2)}")
     return done
@@ -158,8 +146,10 @@ def note_feedback(line):
     path.write_text(text + f"- {dt.date.today().isoformat()}: {line}\n")
 
 
-def apply_action(c, kind, note=""):
+def apply_action(c, kind, note="", *, companies=None):
     """Record an action the student already took; never deliver a note."""
+    if companies is None and kind in ("READY", "SENT", "UNDO"):
+        companies = load()
     if kind == "UNDO":
         previous = c.get("_undo")
         if previous is not None:
@@ -186,12 +176,12 @@ def apply_action(c, kind, note=""):
             c["status"] = "sent"
         else:
             return False
-        if c.get("status") == "ready" and problems(c):
+        if c.get("status") == "ready" and problems(c, companies=companies):
             c["status"] = "rewrite"
         save(c)
         return True
 
-    fields = ("status", "skip_reason", "rewrite_note", "sent_on", "followups_sent", "replied_on")
+    fields = ("status", "skip_reason", "rewrite_note", "ready_on", "sent_on", "followups_sent", "replied_on")
     previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
@@ -201,7 +191,13 @@ def apply_action(c, kind, note=""):
     elif kind == "REWRITE" and c.get("status") in ("ready", "research"):
         c["status"], c["rewrite_note"] = "rewrite", note
         note_feedback(f"Asked to rewrite {c['company']}" + (f": {note}" if note else ""))
-    elif kind == "SENT" and c.get("status") == "ready" and not problems(c):
+    elif kind == "READY" and c.get("status") in ("research", "rewrite"):
+        errors = problems(dict(c, status="ready"), companies=companies)
+        if errors:
+            print(f"✗ {c['slug']}: " + "; ".join(errors))
+            return False
+        c["status"], c["ready_on"] = "ready", dt.datetime.now(dt.timezone.utc).isoformat()
+    elif kind == "SENT" and c.get("status") == "ready" and not problems(c, companies=companies):
         c["status"], c["sent_on"] = "sent", today
         c.pop("followups_sent", None)
         c.pop("replied_on", None)
@@ -253,7 +249,8 @@ def block(text):
 
 
 def write_today(companies):
-    ready = sorted([c for c in companies if c.get("status") == "ready" and not problems(c)], key=queue_order)
+    ready = sorted([c for c in companies if c.get("status") == "ready" and not problems(c, companies=companies)],
+                   key=queue_order)
     limit = max(0, min(10, int(config().get("daily_limit", 5))))
     today = dt.date.today().isoformat()
     recorded_today = sum(c.get("sent_on") == today for c in companies)
@@ -313,7 +310,7 @@ def stats(companies):
 def valid_records(companies):
     valid = []
     for c in companies:
-        errors = problems(c)
+        errors = problems(c, companies=companies)
         if errors:
             print(f"✗ {c['_path'].name}: " + "; ".join(errors))
         else:
@@ -331,7 +328,8 @@ def main():
         recorded = apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
-        ok = f"{kind} {c['slug']}" not in recorded and apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
+        ok = f"{kind} {c['slug']}" not in recorded and apply_action(
+            c, kind, sys.argv[4] if len(sys.argv) > 4 else "", companies=companies)
         if not ok:
             print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
         else:
@@ -348,6 +346,8 @@ def main():
         valid = valid_records(companies)
         write_pipeline(valid)
         write_today(valid)
+        if kind == "READY" and not ok:
+            sys.exit(1)
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "stats":
         print(json.dumps(stats(load()), indent=1))
