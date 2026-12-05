@@ -254,6 +254,15 @@ class WorkspaceTest(unittest.TestCase):
         self.assertTrue(build.apply_action(company, "REPLIED"))
         self.assertIsNone(build.followup_due(company))
 
+    def test_repeated_close_keeps_the_pre_closure_status_for_undo(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "CLOSE"))
+        reloaded = build.load()[0]
+        self.assertFalse(build.apply_action(reloaded, "CLOSE"))
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        self.assertEqual(build.load()[0]["status"], "ready")
+
     def test_undo_mistaken_reply_preserves_original_send_and_followups(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)

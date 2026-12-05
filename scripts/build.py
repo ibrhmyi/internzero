@@ -194,7 +194,7 @@ def apply_action(c, kind, note=""):
         c["status"] = "research"
     elif kind == "REPLIED" and c.get("status") == "sent":
         c["status"], c["replied_on"] = "replied", today
-    elif kind == "CLOSE":
+    elif kind == "CLOSE" and c.get("status") != "closed":
         c["status"] = "closed"
     else:
         return False
