@@ -333,6 +333,25 @@ class WorkspaceTest(unittest.TestCase):
         company["followups"][1] = "TODO: second draft"
         self.assertEqual(build.problems(company), [])
 
+    def test_automatic_response_stops_followups_without_counting_a_human(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10), followups=["TODO: draft text"])
+        build.save(company)
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "AUTO_REPLIED"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        saved = build.load()[0]
+        self.assertEqual(saved["status"], "auto_replied")
+        self.assertIsNone(build.followup_due(saved))
+        self.assertEqual(build.stats([saved])["role"]["replied"], 0)
+        self.assertNotIn("- [ ] FOLLOWUP acme", (self.root / "today.md").read_text())
+        self.assertTrue(build.apply_action(saved, "REPLIED"))
+        self.assertEqual(build.stats([saved])["role"]["replied"], 1)
+        self.assertTrue(build.apply_action(saved, "UNDO"))
+        self.assertIsNone(build.followup_due(saved))
+        self.assertEqual(build.stats([saved])["role"]["replied"], 0)
+
     def test_repeated_close_keeps_the_pre_closure_status_for_undo(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)

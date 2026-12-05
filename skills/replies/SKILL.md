@@ -11,8 +11,9 @@ Classify before recording anything. Honor opt-outs permanently; for a bounce, us
 
 Classify what the person actually said and offer one next step:
 
-- **Automatic or out of office:** leave the follow-up schedule and human response count unchanged.
-  Do not mark `REPLIED` or draft a response to the notice.
+- **Automatic or out of office:** record `python3 scripts/build.py mark <slug> AUTO_REPLIED`.
+  This stops follow-ups without counting a human response. Do not mark `REPLIED` or draft a
+  response to the notice.
 - **Interested:** propose a specific 15-minute time with a time zone and one alternative if useful.
 - **Not the right person or open to an intro:** draft an ask for an internal introduction to the
   engineering lead, with a one-line summary that makes the introduction easy.

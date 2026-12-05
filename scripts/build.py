@@ -3,7 +3,7 @@
 
   python3 scripts/build.py --check
   python3 scripts/build.py
-  python3 scripts/build.py mark <slug> <SENT|FOLLOWUP|REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|UNDO>
+  python3 scripts/build.py mark <slug> <SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|UNDO>
   python3 scripts/build.py stats
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
@@ -211,7 +211,9 @@ def apply_action(c, kind, note=""):
         previous["contacts"] = [deepcopy(c["contacts"][0])]
         c["contacts"][0].update(deliverability="invalid", bounced=True, deliverability_note="reported bounce")
         c["status"] = "research"
-    elif kind == "REPLIED" and c.get("status") == "sent":
+    elif kind == "AUTO_REPLIED" and c.get("status") == "sent":
+        c["status"] = "auto_replied"
+    elif kind == "REPLIED" and c.get("status") in ("sent", "auto_replied"):
         c["status"], c["replied_on"] = "replied", today
     elif kind == "CLOSE" and c.get("status") != "closed":
         c["status"] = "closed"
@@ -308,9 +310,11 @@ def stats(companies):
     return out
 
 
-def report_problems(companies, *, recover_slug=None):
-    bad = {c["_path"].name: problems(c, recover_note=c.get("slug") == recover_slug and recover_slug is not None)
-           for c in companies}
+def report_problems(companies, *, recover_slug=None, response_slug=None):
+    bad = {}
+    for c in companies:
+        candidate = dict(c, followups=[]) if response_slug is not None and c.get("slug") == response_slug else c
+        bad[c["_path"].name] = problems(candidate, recover_note=recover_slug is not None and c.get("slug") == recover_slug)
     for name, errors in bad.items():
         if errors:
             print(f"✗ {name}: " + "; ".join(errors))
@@ -321,7 +325,10 @@ def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
         slug, kind = sys.argv[2], sys.argv[3].upper()
-        if kind != "UNDO" and report_problems(companies, recover_slug=slug if kind in ("REWRITE", "SKIP") else None):
+        if kind != "UNDO" and report_problems(
+            companies, recover_slug=slug if kind in ("REWRITE", "SKIP") else None,
+            response_slug=slug if kind in ("AUTO_REPLIED", "REPLIED") else None,
+        ):
             sys.exit(1)
         c = next((company for company in companies if company.get("slug") == slug), None)
         if not c:
