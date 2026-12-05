@@ -42,12 +42,23 @@ def assignments(path, keys):
                 yield path, f"{key} (line {number})"
 
 
+def project_folders(project):
+    project = project.resolve()
+    for folder in (project, *project.parents):
+        yield folder
+        if (folder / ".git").exists():
+            break
+
+
 def saved_keys(home, project):
-    for root in dict.fromkeys((home, project)):
+    folders = tuple(project_folders(project))
+    for root in dict.fromkeys((home, *folders)):
         yield from assignments(root / ".gemini/.env", ("GEMINI_API_KEY", "GOOGLE_API_KEY"))
+    for root in dict.fromkeys((home, folders[0])):
         yield from assignments(root / ".codex/config.toml", ("OPENAI_API_KEY",))
     for path in dict.fromkeys((home / ".claude/settings.json",
-                               *sorted((project / ".claude").glob("settings*.json")))):
+                               *(path for folder in folders
+                                 for path in sorted((folder / ".claude").glob("settings*.json"))))):
         settings = json_keys(path)
         env = settings.get("env")
         if isinstance(env, dict) and env.get("ANTHROPIC_API_KEY") is not None:

@@ -101,3 +101,23 @@ class DoctorTests(unittest.TestCase):
         config = self.write(self.home, ".gemini/.env", prefix + "GEMINI_API_KEY=sentinel-secret")
         self.assertEqual(doctor.read_config(config), prefix)
         self.assertEqual(self.check(), "")
+
+    def test_config_search_stops_at_git_root(self):
+        outer = self.project.parent
+        inner = self.project / "src" / "pkg"
+        inner.mkdir(parents=True)
+        self.write(self.project, ".git", "gitdir: /tmp/fictional-worktree")
+        root_config = self.write(self.project, ".gemini/.env", "GOOGLE_API_KEY=sentinel-secret")
+        parent_config = self.write(inner.parent, ".claude/settings.local.json",
+                                   '{"env":{"ANTHROPIC_API_KEY":"sentinel-secret"}}')
+        above_repo = self.write(outer, ".claude/settings.json", '{"apiKeyHelper":"sentinel-secret"}')
+        result = self.check(project=inner)
+        self.assertIn(f"Remove GOOGLE_API_KEY (line 1) from {root_config}", result)
+        self.assertIn(f"Remove env.ANTHROPIC_API_KEY from {parent_config}", result)
+        self.assertNotIn(str(above_repo), result)
+
+    def test_config_search_continues_through_parents_outside_git(self):
+        outer = self.project.parent
+        self.project.mkdir()
+        config = self.write(outer, ".gemini/.env", "GEMINI_API_KEY=sentinel-secret")
+        self.assertIn(f"Remove GEMINI_API_KEY (line 1) from {config}", self.check())
