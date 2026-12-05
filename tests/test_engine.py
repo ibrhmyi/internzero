@@ -203,7 +203,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
         self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text())
 
-    def test_invalid_record_preserves_pipeline_and_queue(self):
+    def test_invalid_record_is_omitted_without_blocking_other_records(self):
         good, bad = self.record("good"), self.record("bad")
         good["_path"].parent.mkdir(parents=True)
         bad.pop("slug")
@@ -214,12 +214,13 @@ class WorkspaceTest(unittest.TestCase):
         queue.write_text("existing queue\n")
         for args in ([], ["mark", "good", "SKIP"]):
             with self.subTest(args=args), patch.object(sys, "argv", ["build.py", *args]):
-                with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(SystemExit) as exc:
+                with contextlib.redirect_stdout(io.StringIO()) as output:
                     build.main()
-                self.assertEqual(exc.exception.code, 1)
                 self.assertIn("missing slug", output.getvalue())
-                self.assertEqual(pipeline.read_text(), "existing pipeline\n")
-                self.assertEqual(queue.read_text(), "existing queue\n")
+                with pipeline.open() as rows:
+                    self.assertEqual([row["slug"] for row in csv.DictReader(rows)], ["good"])
+                self.assertNotIn("bad", queue.read_text())
+        self.assertEqual(next(c for c in build.load() if c.get("slug") == "good")["status"], "skipped")
 
     def test_mark_can_rewrite_or_skip_a_ready_note_that_fails_validation(self):
         for kind, status in (("REWRITE", "rewrite"), ("SKIP", "skipped")):
@@ -259,7 +260,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["status"], "rewrite")
         self.assertNotIn("- [ ] SENT acme", (self.root / "today.md").read_text())
 
-    def test_undo_still_saves_when_invalid_records_prevent_rendering(self):
+    def test_undo_saves_and_renders_with_invalid_records_held_out(self):
         company, bad = self.record("acme"), self.record("bad")
         company["_path"].parent.mkdir(parents=True)
         self.assertTrue(build.apply_action(company, "CLOSE"))
@@ -269,7 +270,7 @@ class WorkspaceTest(unittest.TestCase):
               contextlib.redirect_stdout(io.StringIO())):
             build.main()
         self.assertEqual(build.load()[0]["status"], "ready")
-        self.assertFalse((self.root / "pipeline.csv").exists())
+        self.assertIn("- [ ] SENT acme", (self.root / "today.md").read_text())
 
     def test_undo_that_clears_validation_records_other_queue_ticks(self):
         invalid, other = self.record("acme", body="TODO"), self.record("other")
@@ -315,7 +316,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertTrue(build.apply_action(company, "REPLIED"))
         self.assertIsNone(build.followup_due(company))
 
-    def test_pending_followup_placeholders_block_queue_but_past_drafts_do_not(self):
+    def test_pending_followup_placeholders_are_held_out_but_past_drafts_are_not(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
         company.update(status="sent", sent_on=days_ago(10), followups=["TODO: draft text", "A new fixture idea."])
@@ -323,15 +324,58 @@ class WorkspaceTest(unittest.TestCase):
         queue = self.root / "today.md"
         queue.write_text("previous queue\n")
         with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
-            with self.assertRaises(SystemExit):
-                build.main()
+            build.main()
         self.assertIn("placeholder text left in pending follow-up", out.getvalue())
-        self.assertEqual(queue.read_text(), "previous queue\n")
+        self.assertNotIn("draft text", queue.read_text())
+        self.assertNotIn("previous queue", queue.read_text())
         company["followups_sent"] = [days_ago(6)]
         self.assertEqual(build.problems(company), [])
         company["status"] = "replied"
         company["followups"][1] = "TODO: second draft"
         self.assertEqual(build.problems(company), [])
+
+    def test_human_response_and_bounce_can_be_recorded_with_bad_followup_drafts(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        for kind, status in (("REPLIED", "replied"), ("BOUNCED", "research")):
+            with self.subTest(kind=kind):
+                company = self.record("acme")
+                company.update(status="sent", sent_on=days_ago(4), followups=["TODO: draft text"])
+                build.save(company)
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", kind]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                self.assertEqual(build.load()[0]["status"], status)
+
+    def test_automatic_response_is_saved_when_another_followup_draft_is_invalid(self):
+        company, other = self.record("acme"), self.record("other")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        other.update(status="sent", sent_on=days_ago(4), followups=["TODO: draft text"])
+        build.save(company)
+        build.save(other)
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "AUTO_REPLIED"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("other.json: placeholder text left in pending follow-up", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "auto_replied")
+        self.assertNotIn("FOLLOWUP other", (self.root / "today.md").read_text())
+
+    def test_undo_of_reply_with_bad_followup_still_refreshes_other_queue_rows(self):
+        company, other = self.record("acme"), self.record("other")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4), followups=["TODO: draft text"])
+        build.save(other)
+        self.assertTrue(build.apply_action(company, "REPLIED"))
+        queue = self.root / "today.md"
+        queue.write_text("stale queue\n")
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("acme.json: placeholder text left in pending follow-up", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "sent")
+        self.assertNotIn("FOLLOWUP acme", queue.read_text())
+        self.assertIn("- [ ] SENT other", queue.read_text())
 
     def test_repeated_close_keeps_the_pre_closure_status_for_undo(self):
         company = self.record("acme")
