@@ -29,6 +29,11 @@ def has_non_reserved_email(data):
     return False
 
 
+def has_email_in_path(path):
+    stem = re.sub(rb"\.(?=[a-z0-9]*\d)[a-z0-9]+(?=/|$)", b"", path, flags=re.IGNORECASE)
+    return has_non_reserved_email(path) or has_non_reserved_email(stem)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Reject email addresses on non-reserved domains.")
     parser.add_argument("--all", action="store_true", help="scan all tracked index entries")
@@ -45,8 +50,9 @@ def main():
         if stage != b"0" or mode == b"160000" or (changed is not None and path not in changed):
             continue
         contents = git("cat-file", "blob", blob.decode("ascii"))
-        if has_non_reserved_email(path) or has_non_reserved_email(contents):
-            label = EMAIL.sub("[address redacted]", os.fsdecode(path))
+        private_path = has_email_in_path(path)
+        if private_path or has_non_reserved_email(contents):
+            label = "[path redacted]" if private_path else EMAIL.sub("[address redacted]", os.fsdecode(path))
             print(f"{label!r}: non-reserved email address (redacted)", file=sys.stderr)
             rejected += 1
     if rejected:

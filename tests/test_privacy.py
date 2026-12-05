@@ -75,3 +75,15 @@ class PrivacyCheckTest(unittest.TestCase):
         self.fixture.write_text("uses: actions/checkout@v4.1.1")
         self.git("add", "fixture.md")
         self.assertEqual(self.scan().returncode, 0)
+
+    def test_rejects_an_address_in_an_archive_filename(self):
+        address = "student@" + "unreserved.dev"
+        archive = self.root / (address + ".7z")
+        archive.write_bytes(b"no address in content")
+        self.git("add", archive.name)
+        for args in ((), ("--all",)):
+            with self.subTest(args=args):
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("[path redacted]", result.stderr)
+                self.assertNotIn(address, result.stderr)
