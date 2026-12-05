@@ -130,6 +130,18 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
         self.assertEqual(build.next_contact(company)["name"], "Casey Test")
 
+    def test_mark_records_checked_queue_before_replacing_it(self):
+        checked, other = self.record("checked"), self.record("other")
+        checked["_path"].parent.mkdir(parents=True)
+        build.save(checked)
+        build.save(other)
+        (self.root / "today.md").write_text("- [x] SENT checked\n")
+        with (patch.object(sys, "argv", ["build.py", "mark", "other", "SKIP"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
+        self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text())
+
     def test_followup_due_on_days_four_and_ten_stops_on_reply(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)

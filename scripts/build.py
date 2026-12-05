@@ -257,10 +257,13 @@ def stats(companies):
 
 def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
-        by = {c["slug"]: c for c in load()}
+        companies = load()
+        by = {c["slug"]: c for c in companies}
         c = by.get(sys.argv[2])
         if not c:
             sys.exit(f"no company {sys.argv[2]}")
+        for action in apply_ticks(companies):
+            print("recorded", action)
         kind = sys.argv[3].upper()
         ok = apply_action(c, kind, sys.argv[4] if len(sys.argv) > 4 else "")
         if not ok:
@@ -276,7 +279,6 @@ def main():
                 person = next_contact(c)
                 msg += f"; next contact: {person['name']}" if person else "; research another contact"
             print(msg)
-        companies = load()
         write_pipeline(companies)
         write_today(companies)
         return
