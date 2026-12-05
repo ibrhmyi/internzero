@@ -30,6 +30,7 @@ class LedgerTest(unittest.TestCase):
                    "stage": "seed", "sources": [source], "status": "ready", "signal": {"type": "launch"},
                    "contacts": [self.contact()],
                    "email": {"subject": "Exported diagnostics", "body": f"{detail} {artifact}\nCould we talk for 15 minutes this week?",
+                             "founder_review": "yes",
                              "proof_rung": 2, "artifact_url": artifact,
                              "artifact_check": {"url": artifact, "working": True},
                              "company_details": [{"text": detail, "url": source}]}}
@@ -155,6 +156,7 @@ class LedgerTest(unittest.TestCase):
                                      "deliverability_source": source}],
                        "email": {"subject": "Exported diagnostics",
                                  "body": f"{detail} {artifact}\nCould we talk for 15 minutes this week?",
+                                 "founder_review": "yes",
                                  "proof_rung": 2, "artifact_url": artifact,
                                  "artifact_check": {"url": artifact, "working": True},
                                  "company_details": [{"text": detail, "url": source}]}}

@@ -25,6 +25,7 @@ def company_record(item):
                       "deliverability": "verified", "deliverability_source": contact_source,
                       "deliverability_note": "fictional fixture, not live-verified"}],
         "email": {"subject": item["subject"], "body": " ".join((item["detail"], item["idea"], item["ask"])),
+                  "founder_review": "yes",
                   "proof_rung": 1, "company_details": [{"text": item["detail"], "url": source}]},
     }
 

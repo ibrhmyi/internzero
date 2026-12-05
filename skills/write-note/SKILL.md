@@ -48,10 +48,12 @@ reported issues without inventing evidence.
 
 **Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read as
 a busy founder and say whether it would answer, what caught its attention, and what felt generic
-or unclear. Share that judgment with the student. If a fresh context isn't available, leave
-the draft unchecked; do not claim a review ran. Ask the student to rewrite the opening line
-in their own words. Keep their wording, confirm its source again, and rerun the same lint command
-on the revised note. Only after the review, the student's rewrite and a passing lint result,
-run `python3 scripts/build.py mark <slug> READY`. If any step is missing, keep it a private draft.
+or unclear. Share that judgment with the student. Save its verdict as `email.founder_review` in the
+company record. If it isn't an unqualified `yes`, keep the note private, revise it, and ask a fresh
+reviewer again. If a fresh context isn't available, leave the draft unchecked; do not claim a
+review ran. Ask the student to rewrite the opening line in their own words. Keep their wording
+and confirm its source again. Clear the old verdict when revising a reviewed draft, then rerun
+lint and obtain a fresh verdict on the final text. Only after the student's rewrite, passing lint,
+and a recorded `yes` on the final note, run `python3 scripts/build.py mark <slug> READY`.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

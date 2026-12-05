@@ -263,7 +263,7 @@ def main():
     if record is None:
         parser.error(f"no company {args.slug}")
     candidate = record if record.get("status") == "ready" else ready_candidate(record)
-    errors = build.problems(candidate, companies=companies)
+    errors = build.problems(candidate, companies=companies, check_review=False)
     for error in errors:
         print(error)
     if errors:

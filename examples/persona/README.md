@@ -19,5 +19,5 @@ python3 -m examples.persona.demo --show card
 ```
 
 The printed token estimate is based on the fixture inputs, not actual host-agent token
-usage. This offline replay does not measure onboarding time, live discovery, or a fresh
-founder's-eye review in a host agent.
+usage. The offline replay uses a fixture `yes` review verdict and does not measure onboarding
+time, live discovery, or a fresh founder's-eye review in a host agent.

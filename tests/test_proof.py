@@ -139,6 +139,7 @@ class ProofTest(unittest.TestCase):
                                     "deliverability_source": source}],
                       "email": {"subject": "Exported diagnostics",
                                 "body": f"{detail} {url}\nCould we talk for 15 minutes this week?",
+                                "founder_review": "yes",
                                 "proof_rung": 3, "artifact_url": url,
                                 "company_details": [{"text": detail, "url": source}]}}
             build.save(record)

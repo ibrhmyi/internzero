@@ -99,6 +99,7 @@ class WorkspaceTest(unittest.TestCase):
             "website": site, "hq": "San Francisco", "stage": "Seed", "sources": [site],
             "signal": {"type": "role", "url": site, "posted": days_ago(1)}, "status": "ready",
             "email": {"subject": f"{topic} diagnostics", "body": body,
+                      "founder_review": "yes",
                       "company_details": [{"text": detail, "url": site}]},
             "contacts": [{"name": "Riley Test", "title": "CTO", "email": "riley@example.org",
                           "deliverability": "verified", "deliverability_source": site}],
@@ -149,6 +150,23 @@ class WorkspaceTest(unittest.TestCase):
         build.save(company)
         self.assertIn("opening needs a sourced company detail", build.problems(company))
         self.assertFalse(build.apply_action(company, "READY"))
+
+    def test_only_a_yes_founder_review_allows_ready(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company["status"] = "research"
+        for verdict in (None, "no", "leaning no", "yes"):
+            with self.subTest(verdict=verdict):
+                company["email"]["founder_review"] = verdict
+                build.save(company)
+                with (patch.object(sys, "argv", ["lint.py", "acme"]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    self.assertEqual(lint.main(), 0)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(build.apply_action(company, "READY"), verdict == "yes")
+                if verdict != "yes":
+                    self.assertIn("READY requires a founder review verdict of yes", out.getvalue())
+                self.assertEqual(build.load()[0]["status"], "ready" if verdict == "yes" else "research")
 
     def test_recheck_ready_returns_stale_notes_to_draft_and_refreshes_the_queue(self):
         stale, valid, reported = (self.record(slug) for slug in ("stale", "valid", "reported"))

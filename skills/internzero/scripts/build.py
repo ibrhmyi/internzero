@@ -74,7 +74,7 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
-def problems(c, *, companies=()):
+def problems(c, *, companies=(), check_review=True):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
@@ -95,6 +95,8 @@ def problems(c, *, companies=()):
     if c.get("status") == "ready":
         profile = workspace_path("profile.md")
         errs.extend(lint.problems(c, profile.read_text(encoding="utf-8") if profile.exists() else "", companies))
+        if check_review and (c.get("email") or {}).get("founder_review") != "yes":
+            errs.append("READY requires a founder review verdict of yes")
         contact = (c.get("contacts") or [{}])[0]
         if (not contact.get("email") or contact.get("deliverability") not in ("verified", "likely", "guess")
                 or not public_url(contact.get("deliverability_source", ""))):
