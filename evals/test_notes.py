@@ -48,6 +48,18 @@ class NoteFixtures(unittest.TestCase):
         self.assertEqual(evaluate({**case, "profile": f"- {intro}"}), [])
         self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
 
+    def test_abbreviated_school_name_stays_in_the_profile_intro(self):
+        intro = "I'm at St. John's University, graduating in May 2028 and looking for a summer internship."
+        detail = "Orbit saves failing queries as fixtures."
+        ask = "Could we talk for 15 minutes this week?"
+        case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail} {intro} {ask}",
+                "profile": f"- {intro}"}
+        self.assertEqual(evaluate(case), [])
+        for abbreviation in ("St.", "Dr.", "Mr.", "Ms.", "Mrs.", "Jr.", "Sr.", "U.S.", "Inc.", "vs.", "e.g.", "i.e."):
+            with self.subTest(abbreviation=abbreviation):
+                sentence = f"An example contains {abbreviation} two words."
+                self.assertEqual(lint.units(f"{sentence} {ask}"), [sentence, ask])
+
     def test_newer_notes_do_not_make_an_existing_ready_note_fail_similarity(self):
         phrase = "I could add a tiny example that recreates the timeout and checks the failure message."
         older = {"company": "Orbit", "ready_on": "2026-01-01",

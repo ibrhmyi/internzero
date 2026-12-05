@@ -58,12 +58,25 @@ def has_student_claim(text):
     return bool(STUDENT_CLAIM.search(CONDITIONAL_VERB.sub(" ", text)))
 
 
+SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
+ABBREVIATION_END = re.compile(r"(?<!\w)(?:st|dr|mr|ms|mrs|jr|sr|u\.s|inc|vs|e\.g|i\.e)\.$", re.I)
+
+
+def sentence_units(line):
+    start = 0
+    for boundary in SENTENCE_SPACE.finditer(line):
+        if ABBREVIATION_END.search(line, start, boundary.start()):
+            continue
+        yield line[start:boundary.start()]
+        start = boundary.end()
+    yield line[start:]
+
+
 def units(body, *, skip_greeting=True):
     lines = body.strip().splitlines()
     if skip_greeting and lines and GREETING.fullmatch(lines[0].strip()):
         lines.pop(0)
-    return [part.strip() for line in lines
-            for part in re.split(r"(?<=[.!?])\s+", line.strip()) if part.strip()]
+    return [part.strip() for line in lines for part in sentence_units(line) if part.strip()]
 
 
 def profile_facts(profile):
