@@ -1,4 +1,5 @@
 import argparse
+import codecs
 import os
 import re
 import subprocess
@@ -19,7 +20,8 @@ def git(*args):
 
 
 def has_non_reserved_email(data):
-    for match in EMAIL.finditer(data.decode("utf-8", errors="replace")):
+    encoding = "utf-16" if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8"
+    for match in EMAIL.finditer(data.decode(encoding, errors="replace")):
         domain = match[1].casefold()
         if not any(domain == suffix or domain.endswith("." + suffix) for suffix in RESERVED):
             return True

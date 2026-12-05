@@ -52,3 +52,13 @@ class PrivacyCheckTest(unittest.TestCase):
         self.fixture.write_text("student@" + "café.example.org", encoding="utf-8")
         self.git("add", "fixture.md")
         self.assertEqual(self.scan().returncode, 0)
+
+    def test_rejects_bom_encoded_utf16(self):
+        for bom, encoding in ((b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
+            with self.subTest(encoding=encoding):
+                address = "student@" + "unreserved.dev"
+                self.fixture.write_bytes(bom + address.encode(encoding))
+                self.git("add", "fixture.md")
+                result = self.scan()
+                self.assertEqual(result.returncode, 1)
+                self.assertNotIn(address, result.stderr)
