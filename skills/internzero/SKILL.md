@@ -38,8 +38,11 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
   founder review, and the student rewrites the opener and the revised note passes lint.
 - `replies` coaches the next step from a response the student shares.
 
-Use the Python scripts for fetching, filtering and verification. Estimate input tokens before
-reading large material (roughly characters divided by four); tell the student the estimate and
-stop adding source material at 10,000 estimated input tokens per run. Prefer fewer, better records.
+Use the Python scripts for fetching, filtering and verification. For a five-company run, start with
+the shortlist and read only the evidence needed for each signal, recipient and product detail.
+Budget at most about 1,500 input tokens of additional source text per company: use short excerpts,
+not whole pages. Estimate input tokens as characters divided by four, tell the student the estimate,
+and stop adding material at 12,000 estimated input tokens or ten companies per run, whichever comes
+first. Prefer fewer, better records.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.
