@@ -12,8 +12,8 @@ git config --local core.hooksPath .githooks
 ```
 
 The hook scans staged content for email addresses and rejects non-reserved domains. Run
-`python3 scripts/check_privacy.py --all` to scan the entire Git index as CI does. Only regular
-file contents under `evals/golden/` are exempt; paths and symlink targets are still scanned. This check
-does not replace reviewing your changes for other personal data.
+`python3 scripts/check_privacy.py --all` to scan the entire Git index as CI does. Only an
+`expected.email` on its record's exact company domain in `evals/golden/cases.json` is exempt.
+This check does not replace reviewing your changes for other personal data.
 
 Run the tests with `python3 -m unittest discover -s tests`.
