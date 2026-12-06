@@ -92,7 +92,9 @@ class LocalView(unittest.TestCase):
     def test_the_view_cannot_mark_a_note_ready_or_send_anything(self):
         self.assertNotIn("READY", app.ACTIONS)
         source = (ROOT / "skills/internzero/scripts/app.py").read_text(encoding="utf-8")
-        self.assertIsNone(re.search(r"smtplib|gmail|sendmail", source, re.I))
+        self.assertIsNone(re.search(r"smtplib|sendmail|googleapis|/messages/send|urlopen|http\.client", source, re.I))
+        compose = app.gmail("a@example.com", "Hi", "Body")
+        self.assertTrue(compose.startswith("https://mail.google.com/mail/?view=cm&"))
         self.post("/act", slug=PERSONA[0]["slug"], kind="READY")
         self.assertIn("Could not do that", self.request("GET", "/")[1])
 
@@ -109,10 +111,55 @@ class LocalView(unittest.TestCase):
         self.assertEqual([c["slug"] for c in build.load()], [PERSONA[0]["slug"]])
         self.assertNotEqual(self.request("GET", "/version")[1], before)
 
-    def test_empty_workspace_explains_the_first_step(self):
+    def test_empty_workspace_offers_copyable_first_prompts(self):
         self.post("/delete-all")
         page = self.request("GET", "/")[1]
-        self.assertIn("find me 5 startups to email", page)
+        self.assertIn("Start here", page)
+        for prompt in app.FIRST_PROMPTS:
+            self.assertIn(app.esc(prompt), page)
+
+    def reviewed_draft(self, item):
+        record = company_record(item)
+        record["status"] = "rewrite"
+        record["email"]["founder_review"] = build.review_record(record["email"], "yes")
+        (self.root / "companies" / f"{item['slug']}.json").write_text(json.dumps(record), encoding="utf-8")
+        return record
+
+    def test_student_rewrites_the_opener_in_the_view_then_waits_for_the_final_check(self):
+        item = PERSONA[2]
+        self.reviewed_draft(item)
+        page = self.request("GET", "/")[1]
+        self.assertIn("Your turn", page)
+        self.assertIn("Put 1 opening line in your own words", page)
+        mine = item["detail"].replace(item["company"], item["company"] + " now", 1)
+        self.post("/rewrite", slug=item["slug"], opener=mine)
+        record = next(c for c in build.load() if c["slug"] == item["slug"])
+        self.assertTrue(record["email"]["body"].startswith(mine))
+        self.assertEqual(record["email"]["company_details"][0]["text"], mine)
+        self.assertNotIn("founder_review", record["email"])
+        self.assertTrue(record["email"]["opener_rewritten"])
+        page = self.request("GET", "/")[1]
+        self.assertIn("review my rewrites", page)
+        self.assertIn("Final check", page)
+        record["email"]["founder_review"] = build.review_record(record["email"], "yes")
+        build.save(record)
+        self.assertEqual(build.mark(item["slug"], "READY")[0], True)
+
+    def test_a_rewrite_that_breaks_the_rules_is_explained_in_plain_words(self):
+        item = PERSONA[3]
+        self.reviewed_draft(item)
+        self.post("/rewrite", slug=item["slug"], opener="Congrats on the seed round.")
+        page = self.request("GET", "/")[1]
+        self.assertIn("Opens with funding news. Open with something about their product.", page)
+        self.assertNotIn("funding congratulation opener", page)
+
+    def test_ready_notes_open_in_gmail_compose_or_a_mail_app_with_separate_copy(self):
+        page = self.request("GET", "/")[1]
+        self.assertIn("https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=" +
+                      urllib.parse.quote(PERSONA[0]["address"], safe=""), page)
+        self.assertIn("Copy subject", page)
+        self.assertIn("Copy body", page)
+        self.assertIn('<span class="label">Next</span> Send your note to', page)
 
 
 if __name__ == "__main__":

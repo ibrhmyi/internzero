@@ -65,11 +65,18 @@ Recency uses the ready timestamp, falling back to the record's modification time
 `python3 scripts/app.py` serves the queue at http://127.0.0.1:8765/ (the next free port if that
 one is taken) and opens a browser tab; `--no-open` skips the tab. It listens only on 127.0.0.1,
 checks the Host and Origin headers and a per-launch token on every change, and loads nothing
-from other sites. It shows follow-ups due, ready notes with their source and address
-confidence, threads waiting on a response, drafts still failing the gate and the funnel. The
-buttons call the same code as `build.py mark`, `block` and `delete`, with undo for the last
-change. "Open in mail app" is a plain `mailto:` link; the student sends from their own client.
+from other sites. A "Next" line names the single most useful action. It shows follow-ups due,
+openers waiting for the student's own words ("Your turn"), ready notes with their source and
+address confidence, notes waiting for the final check, threads waiting on a response, drafts
+with their stage and any checker problems in plain language, what's working by proof and signal,
+and the funnel. The buttons call the same code as `build.py mark`, `rewrite`, `block` and `delete`,
+with undo for the last recorded action. "Open in Gmail" opens Gmail's own compose window with the
+note filled in, and "Mail app" is a plain `mailto:` link; either way the student presses send.
 The page polls a file fingerprint and reloads when the workspace changes.
+
+`python3 scripts/build.py rewrite <slug> "<sentence>"` saves the student's opener from chat the same
+way: it replaces the opener and its `company_details` text, keeps the source URL, clears the founder
+review, sets `email.opener_rewritten` and returns a READY note to draft. Lint runs right away.
 
 ## Do-not-contact, deletion and retention
 

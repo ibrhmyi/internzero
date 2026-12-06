@@ -7,6 +7,7 @@
   python3 scripts/build.py review <slug> <yes|no|"leaning no">
   python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
+  python3 scripts/build.py rewrite <slug> "<the student's opening line>"
   python3 scripts/build.py block <address|domain|company|name>
   python3 scripts/build.py delete <slug>
   python3 scripts/build.py delete --all --yes
@@ -763,6 +764,44 @@ def mark(slug, kind, note=""):
     return ok, lines
 
 
+def current_opener(c):
+    body = (c.get("email") or {}).get("body") or ""
+    parts = lint.units(body)
+    return parts[0] if parts else ""
+
+
+def rewrite_opener(slug, sentence):
+    """Put the student's own opening line into a draft. Keeps the source URL of the detail it replaces,
+    clears the founder review (the text changed) and returns the note to draft. Returns lint problems."""
+    sentence = " ".join((sentence or "").split())
+    if not sentence:
+        raise ValueError("write the opening line first")
+    if len(sentence.split()) > 40:
+        raise ValueError("keep the opening line to one sentence")
+    companies = load()
+    c = next((company for company in companies if company.get("slug") == slug), None)
+    if not c:
+        raise LookupError(f"no company {slug}")
+    email = c.get("email") or {}
+    old = current_opener(c)
+    if not old or old not in email.get("body", ""):
+        raise ValueError("this draft has no opening line to replace yet")
+    details = email.get("company_details") or []
+    match = next((d for d in details if lint.normalized(d.get("text", "")) == lint.normalized(old)), None)
+    if match is None:
+        raise ValueError("the current opening line has no recorded source; ask your agent to fix the draft")
+    email["body"] = email["body"].replace(old, sentence, 1)
+    match["text"] = sentence
+    email.pop("founder_review", None)
+    email["opener_rewritten"] = True
+    if c.get("status") == "ready":
+        c["status"] = "rewrite"
+    save(c)
+    candidate = lint.ready_candidate(c)
+    with contextlib.redirect_stdout(io.StringIO()):
+        return problems(candidate, companies=companies, check_review=False)
+
+
 def report_purge(slugs):
     if slugs:
         print(f"removed personal data untouched for {retain_days()} days: " + ", ".join(slugs))
@@ -796,6 +835,16 @@ def main():
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "stats":
         print(json.dumps(stats(load()), indent=1))
+        return
+    if sys.argv[1:2] == ["rewrite"]:
+        if len(sys.argv) != 4:
+            sys.exit('usage: build.py rewrite <slug> "<the student\'s opening line>"')
+        try:
+            errors = rewrite_opener(sys.argv[2], sys.argv[3])
+        except (LookupError, ValueError) as error:
+            sys.exit(str(error))
+        print(f"{sys.argv[2]}: saved the student's opening line; founder review cleared")
+        print("\n".join(errors) if errors else "lint passes; get a fresh founder review, then mark READY")
         return
     if sys.argv[1:2] == ["block"]:
         entry = " ".join(sys.argv[2:])

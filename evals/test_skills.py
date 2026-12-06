@@ -47,6 +47,7 @@ TRIGGERS = {
         "I have a candidate address; check address provenance.",
     ),
     "write-note": (
+        "I'm done in the view, review my rewrites.",
         "Help me write a founder note about their local dev tools.",
         "I already contacted them; draft a follow-up.",
     ),
@@ -135,7 +136,7 @@ class SkillEval(unittest.TestCase):
                     self.assertIn(script, scripts)
                     if script == "build.py":
                         self.assertIn(args, (None, "--check", "--recheck-ready", "stats",
-                                             "mark *", "review *", "block *"))
+                                             "mark *", "review *", "block *", "rewrite *"))
 
     def test_companion_skills_stop_if_the_bundled_engine_is_missing(self):
         instruction = ("If the sibling `internzero` skill's `scripts/` directory can't be found, stop "

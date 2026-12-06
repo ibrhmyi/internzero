@@ -1,7 +1,7 @@
 ---
 name: internzero
 description: Use when a CS student wants to "find an internship", "find me 5 startups to email", "set up internzero", "show today's startup queue" or "open my internzero view". Coordinates setup and the next step.
-allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py") Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --check) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --recheck-ready) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" stats) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" block *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/discover.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/signals.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/verify.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/lint.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/proof.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/ledger.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/connections.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/doctor.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/app.py" *)
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py") Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --check) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --recheck-ready) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" stats) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" block *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" rewrite *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/discover.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/signals.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/verify.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/lint.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/proof.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/ledger.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/connections.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/doctor.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/app.py" *)
 ---
 
 # internzero
@@ -51,8 +51,9 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 - `proof` suggests a small, student-owned piece of work.
 - `write-note` prepares a private draft. It stays in research until it passes lint, gets a fresh
   founder review, and the student rewrites the opener and the revised note passes lint.
-  For a queue of several notes, finish research and drafts for all of them first, then ask the
-  student for every opener rewrite in one message, so they answer once instead of five times.
+  For a queue of several notes, finish research, drafts and first reviews for all of them, then
+  point the student to "Your turn" in the local view to put every opener in their own words at
+  once. When they say "review my rewrites", run the final checks and mark the notes READY.
 - `replies` coaches the next step from a response the student shares.
 
 Use the Python scripts for fetching, filtering and verification. For a five-company run, start with

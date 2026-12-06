@@ -1,5 +1,9 @@
 # internzero
 
+**Be intern zero:** the first intern at a startup that never posted the role. A free agent skill
+for CS students that finds startups with a dated reason to write, names the one person who can say
+yes, and helps you send a short note built around something small you made for them. You press send.
+
 | Screened | Skipped | Sent | Replies | Calls | Interviews | Offers |
 | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | |

@@ -1,7 +1,7 @@
 ---
 name: write-note
-description: Use to "write a founder note", "draft outreach" or "draft a follow-up" after recipient and company research.
-allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/lint.py" *)
+description: Use to "write a founder note", "draft outreach", "draft a follow-up" or "review my rewrites" after recipient and company research.
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" rewrite *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/lint.py" *)
 ---
 
 # write-note
@@ -61,9 +61,14 @@ or unclear. Share that judgment with the student. Record the verdict on the save
 `python3 scripts/build.py review <slug> <yes|no|"leaning no">`. If it isn't an unqualified `yes`,
 keep the note private, revise it, and ask a fresh
 reviewer again. If a fresh context isn't available, leave the draft unchecked; do not claim a
-review ran. Ask the student to rewrite the opening line in their own words. Keep their wording
-and confirm its source again. Clear the old verdict when revising a reviewed draft, then rerun
-lint and obtain a fresh verdict on the final text. Only after the student's rewrite, passing lint,
-and a recorded `yes` on the final note, run `python3 scripts/build.py mark <slug> READY`.
+review ran. Ask the student to rewrite the opening line in their own words. Once a draft has a
+`yes`, it shows under "Your turn" in the local view, where the student can edit every opener at
+once; offer that first. If they write it in chat instead, save it with
+`python3 scripts/build.py rewrite <slug> "<their sentence>"`. Either way their wording replaces the
+opener and its recorded detail, keeps the source URL, clears the old verdict and returns the note
+to draft. Confirm the source still supports their sentence. When the student says "review my
+rewrites", take every draft with `email.opener_rewritten` that isn't READY: rerun lint, get a fresh
+verdict on the final text, and record it. Only after the student's rewrite, passing lint, and a
+recorded `yes` on the final note, run `python3 scripts/build.py mark <slug> READY`.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.
