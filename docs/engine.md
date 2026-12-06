@@ -60,6 +60,17 @@ For similarity it rejects a shared ten-word run anywhere in the saved notes, or 
 four-word opener or three-word subject pattern (normalizing the company name) in the three preceding notes.
 Recency uses the ready timestamp, falling back to the record's modification time for older notes.
 
+## Local view
+
+`python3 scripts/app.py` serves the queue at http://127.0.0.1:8765/ (the next free port if that
+one is taken) and opens a browser tab; `--no-open` skips the tab. It listens only on 127.0.0.1,
+checks the Host and Origin headers and a per-launch token on every change, and loads nothing
+from other sites. It shows follow-ups due, ready notes with their source and address
+confidence, threads waiting on a response, drafts still failing the gate and the funnel. The
+buttons call the same code as `build.py mark`, `block` and `delete`, with undo for the last
+change. "Open in mail app" is a plain `mailto:` link; the student sends from their own client.
+The page polls a file fingerprint and reloads when the workspace changes.
+
 ## Do-not-contact, deletion and retention
 
 - `~/.internzero/do-not-contact.md` holds one entry per line: an address, a domain (`example.org`

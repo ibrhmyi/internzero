@@ -1,7 +1,7 @@
 ---
 name: internzero
-description: Use when a CS student wants to "find an internship", "find me 5 startups to email", "set up internzero" or "show today's startup queue". Coordinates setup and the next step.
-allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py") Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --check) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --recheck-ready) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" stats) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" block *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/discover.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/signals.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/verify.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/lint.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/proof.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/ledger.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/connections.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/doctor.py" *)
+description: Use when a CS student wants to "find an internship", "find me 5 startups to email", "set up internzero", "show today's startup queue" or "open my internzero view". Coordinates setup and the next step.
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py") Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --check) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --recheck-ready) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" stats) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" block *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/discover.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/signals.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/verify.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/lint.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/proof.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/ledger.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/connections.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/doctor.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/app.py" *)
 ---
 
 # internzero
@@ -61,6 +61,17 @@ Budget at most about 1,500 input tokens of additional source text per company: u
 not whole pages. Estimate input tokens as characters divided by four, tell the student the estimate,
 and stop adding material at 12,000 estimated input tokens or ten companies per run, whichever comes
 first. Prefer fewer, better records.
+
+## The student's view
+
+Open the local view without being asked once setup is done, and whenever the student wants
+today's queue: start `python3 scripts/app.py` as a background command (in Claude Code, run it in
+the background so it keeps going) and give the student the link it prints, normally
+http://127.0.0.1:8765/. It opens a browser tab on their computer and refreshes itself while you
+research and draft, so start it early in a run. From it the student copies a note or opens it in
+their own mail app, then records what they did: sent, skipped, a response, a bounce, a call or an
+opt-out. Start it once per session. The view never contacts anyone and can't mark a note READY;
+that still takes lint and a founder review.
 
 ## The student's data
 

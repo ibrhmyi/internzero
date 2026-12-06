@@ -20,7 +20,8 @@ This stays empty until Ibrahim fills it from his local ledger.
 - A named contact with a source and confidence label for their address.
 - A small proof idea tied to the company's product and a note in your voice.
 - Private drafts and a warm-intro check. You decide whether to contact anyone.
-- A local ledger for the outcomes you report.
+- A browser view of your queue on your own computer, with a ledger of the outcomes you record:
+  copy a note or open it in your mail app, then click what happened.
 
 ## How it differs
 

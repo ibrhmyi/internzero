@@ -15,7 +15,7 @@ Data and optional config.json live in ~/.internzero/, never in the checkout. Rec
 for retain_days (default 180) lose their contacts and drafts automatically; the ledger keeps
 anonymous outcome counts.
 """
-import csv, datetime as dt, hashlib, json, os, re, shutil, sys, urllib.parse
+import contextlib, csv, datetime as dt, hashlib, io, json, os, re, shutil, sys, urllib.parse
 from copy import deepcopy
 
 if sys.version_info < (3, 9):
@@ -726,6 +726,43 @@ def valid_records(companies, *, recheck_ready=False, persist=True):
     return valid
 
 
+def mark(slug, kind, note=""):
+    """Record something the student already did. Returns (changed, lines to show). Never delivers anything."""
+    lines = []
+    companies = load()
+    purged_now = purge_old(companies)
+    if purged_now:
+        lines.append(f"removed personal data untouched for {retain_days()} days: " + ", ".join(purged_now))
+    kind = kind.upper()
+    c = next((company for company in companies if company.get("slug") == slug), None)
+    if not c:
+        raise LookupError(f"no company {slug}")
+    recorded, pending = apply_ticks(companies)
+    lines += [f"recorded {action}" for action in recorded]
+    action = f"{kind} {slug}"
+    ok = bool((action not in recorded or (kind in REPLIES and note)) and apply_action(
+        c, kind, note, companies=companies))
+    if not ok:
+        lines.append(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
+    else:
+        msg = f"recorded: {c.get('company') or slug} is now {c.get('status')}"
+        n = len(c.get("followups_sent", []))
+        if c.get("status") == "sent" and n < len(FOLLOWUP_DAYS):
+            due = dt.date.fromisoformat(c["sent_on"]) + dt.timedelta(days=FOLLOWUP_DAYS[n])
+            msg += f"; follow-up {n + 1} due {due:%a %b %d} if no reply"
+        if kind == "BOUNCED":
+            person = next_contact(c)
+            msg += f"; next contact: {contact_label(person)}" if person else "; research another contact"
+        lines.append(msg)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        valid = valid_records(companies)
+    lines += [line for line in out.getvalue().splitlines() if line]
+    write_pipeline(valid)
+    write_today(companies, valid=valid, pending=pending)
+    return ok, lines
+
+
 def report_purge(slugs):
     if slugs:
         print(f"removed personal data untouched for {retain_days()} days: " + ", ".join(slugs))
@@ -748,35 +785,12 @@ def main():
         print(f"{slug}: recorded founder review: {verdict}")
         return
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
-        companies = load()
-        report_purge(purge_old(companies))
-        slug, kind = sys.argv[2], sys.argv[3].upper()
-        c = next((company for company in companies if company.get("slug") == slug), None)
-        if not c:
-            sys.exit(f"no company {sys.argv[2]}")
-        recorded, pending = apply_ticks(companies)
-        for action in recorded:
-            print("recorded", action)
-        action = f"{kind} {slug}"
-        note = sys.argv[4] if len(sys.argv) > 4 else ""
-        ok = (action not in recorded or (kind in REPLIES and note)) and apply_action(
-            c, kind, note, companies=companies)
-        if not ok:
-            print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
-        else:
-            msg = f"recorded: {c.get('company') or slug} is now {c.get('status')}"
-            days = FOLLOWUP_DAYS
-            n = len(c.get("followups_sent", []))
-            if c.get("status") == "sent" and n < len(days):
-                due = dt.date.fromisoformat(c["sent_on"]) + dt.timedelta(days=days[n])
-                msg += f"; follow-up {n + 1} due {due:%a %b %d} if no reply"
-            if kind == "BOUNCED":
-                person = next_contact(c)
-                msg += f"; next contact: {contact_label(person)}" if person else "; research another contact"
-            print(msg)
-        valid = valid_records(companies)
-        write_pipeline(valid)
-        write_today(companies, valid=valid, pending=pending)
+        kind = sys.argv[3].upper()
+        try:
+            ok, lines = mark(sys.argv[2], kind, sys.argv[4] if len(sys.argv) > 4 else "")
+        except LookupError as error:
+            sys.exit(str(error))
+        print("\n".join(lines))
         if kind == "READY" and not ok:
             sys.exit(1)
         return
