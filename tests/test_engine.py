@@ -591,10 +591,25 @@ class WorkspaceTest(unittest.TestCase):
             self.assertIn("checks at most 10): company-10, company-11", out.getvalue())
             self.assertIn("python3 scripts/verify.py company-10 company-11", out.getvalue())
             check.reset_mock()
-            with (patch.object(sys, "argv", ["verify.py", *(c["slug"] for c in records)]),
+            with (patch.object(sys, "argv", ["verify.py", *(c["slug"] for c in records[10:])]),
                   contextlib.redirect_stdout(io.StringIO())):
                 verify.main()
-            self.assertEqual([call.args[0] for call in check.call_args_list], records)
+            self.assertEqual([call.args[0] for call in check.call_args_list], records[10:])
+
+    def test_verify_suggests_at_most_ten_skipped_slugs_per_command(self):
+        records = [{"slug": f"company-{i:02d}"} for i in range(21)]
+        slugs = [c["slug"] for c in records]
+        for args in ([], slugs):
+            with (patch.object(build, "load", return_value=records),
+                  patch.object(verify, "check", return_value=False) as check,
+                  patch.object(sys, "argv", ["verify.py", *args]),
+                  contextlib.redirect_stdout(io.StringIO()) as out):
+                verify.main()
+            self.assertEqual(check.call_count, 10)
+            lines = out.getvalue().splitlines()
+            self.assertIn("company-20", lines[0])
+            self.assertEqual(lines[1].split(": ", 1)[1].split(),
+                             ["python3", "scripts/verify.py", *slugs[10:20]])
 
     def test_queue_withholds_followup_to_contact_verify_marked_invalid(self):
         company, other = (self.record(slug) for slug in ("acme", "other"))

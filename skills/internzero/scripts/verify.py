@@ -152,10 +152,10 @@ def main():
         cache = {}
     counts = {}
     eligible = [c for c in build.load() if not args or c["slug"] in args]
-    if not args and len(eligible) > 10:
+    if len(eligible) > 10:
         skipped = [c["slug"] for c in eligible[10:]]
-        print("Skipped (unfiltered run checks at most 10): " + ", ".join(skipped))
-        print("To check the skipped records: python3 scripts/verify.py " + shlex.join(skipped))
+        print("Skipped (each run checks at most 10): " + ", ".join(skipped))
+        print("To check the next batch: python3 scripts/verify.py " + shlex.join(skipped[:10]))
         eligible = eligible[:10]
     for company in eligible:
         changed = check(company, cache)
