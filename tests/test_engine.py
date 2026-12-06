@@ -1062,6 +1062,15 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(self.check([guess], known=known, mx=None), [("invalid", self.site)])
         self.assertEqual(guess["email"], "riley.test@example.org")
 
+    def test_named_backup_without_an_address_needs_research_not_a_bounce_label(self):
+        people = [{"name": "Riley Test", "email": "riley@example.org", "email_source": self.staff},
+                  {"name": "Casey Test"}]
+        self.assertEqual(self.check(people, published=["riley@example.org"]),
+                         [("verified", self.staff), ("unknown", "")])
+        company = {"slug": "acme", "contacts": people}
+        self.assertEqual(build.next_contact(company)["name"], "Casey Test")
+        self.assertEqual(build.contact_label(people[1]), "Casey Test (find a published address first)")
+
     def test_shared_inbox_exception_and_bounce(self):
         addresses = ["founders@example.org", "team@example.org", "riley@example.org"]
         people = [{"email": email, "email_source": self.staff} for email in addresses]

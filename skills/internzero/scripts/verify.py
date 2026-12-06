@@ -103,7 +103,10 @@ def check(company, cache):
         local = email.split("@", 1)[0]
         source = person.get("email_source") or ""
         level, note, evidence = "invalid", "no usable address source", ""
-        if person.get("bounced"):
+        if not email and not person.get("bounced"):
+            # A named backup with no address yet isn't a dead end; it needs research, not a bounce label.
+            level, note = "unknown", "no address yet; look for one the person or company publishes"
+        elif person.get("bounced"):
             note, evidence = "reported bounce", person.get("deliverability_source", "")
         elif match and build.is_team_address(email) and not (
             local == "founders" and same_site and isinstance(company.get("team_size"), int)

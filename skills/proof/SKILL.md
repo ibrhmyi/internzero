@@ -1,13 +1,17 @@
 ---
 name: proof
 description: Use to "plan a proof project", "pick a proof rung" or "review an artifact link" for one company.
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/proof.py" *)
 ---
 
 # proof
 
 If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
 
-Run Python commands from the sibling `internzero` skill directory in the same installation.
+Engine commands live in the sibling `internzero` skill. Below, `python3 scripts/<script>.py` is short for
+`python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/<script>.py"`; run that full form from any folder. If
+the `internzero` skill is loaded, use the command form it gives instead. Where a host doesn't expand
+`${CLAUDE_SKILL_DIR}`, it means the folder containing this SKILL.md.
 
 Read the company's product docs, changelog or official public repo. Pick one specific idea
 connected to a sourced detail and to something in the student's local proof bank. Keep it

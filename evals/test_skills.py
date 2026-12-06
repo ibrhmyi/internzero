@@ -111,13 +111,31 @@ class SkillEval(unittest.TestCase):
         for path in self.paths:
             with self.subTest(skill=path.parent.name):
                 fields, body = metadata(path)
-                self.assertEqual(set(fields), {"name", "description"})
+                self.assertLessEqual({"name", "description"}, set(fields))
+                self.assertLessEqual(set(fields), {"name", "description", "allowed-tools"})
                 name, description = fields["name"], fields["description"]
                 self.assertEqual(name, path.parent.name)
                 self.assertRegex(name, r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
                 self.assertLessEqual(len(name), 64)
                 self.assertTrue(0 < len(description) <= 1024)
                 self.assertTrue(body.strip().startswith(f"# {name}\n"))
+
+    def test_pre_approved_commands_are_engine_scripts_and_never_delete(self):
+        rule = re.compile(r'Bash\(python3 "\$\{CLAUDE_SKILL_DIR\}(/\.\./internzero)?/scripts/([a-z]+\.py)"(?: ([^)]*))?\)')
+        scripts = {path.name for path in (ENGINE / "scripts").glob("*.py")}
+        for path in self.paths:
+            with self.subTest(skill=path.parent.name):
+                allowed = metadata(path)[0].get("allowed-tools", "")
+                matches = list(rule.finditer(allowed))
+                self.assertTrue(matches)
+                self.assertEqual(rule.sub("", allowed).strip(), "")
+                for match in matches:
+                    sibling, script, args = match.groups()
+                    self.assertEqual(bool(sibling), path.parent != ENGINE)
+                    self.assertIn(script, scripts)
+                    if script == "build.py":
+                        self.assertIn(args, (None, "--check", "--recheck-ready", "stats",
+                                             "mark *", "review *", "block *"))
 
     def test_companion_skills_stop_if_the_bundled_engine_is_missing(self):
         instruction = ("If the sibling `internzero` skill's `scripts/` directory can't be found, stop "

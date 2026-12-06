@@ -5,6 +5,11 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
+
+if sys.version_info < (3, 9):
+    sys.exit(f"internzero needs Python 3.9 or newer; this is {sys.version.split()[0]}. "
+             "Install a current Python from python.org, then try again.")
 
 API_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
 JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"(?P<key>\s*:)?')

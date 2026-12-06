@@ -11,6 +11,10 @@ import http.client
 import ipaddress
 import socket
 
+if sys.version_info < (3, 9):
+    sys.exit(f"internzero needs Python 3.9 or newer; this is {sys.version.split()[0]}. "
+             "Install a current Python from python.org, then try again.")
+
 
 UA = {"User-Agent": "Mozilla/5.0 (internzero)"}
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024

@@ -17,6 +17,10 @@ anonymous outcome counts.
 """
 import csv, datetime as dt, hashlib, json, os, re, shutil, sys, urllib.parse
 from copy import deepcopy
+
+if sys.version_info < (3, 9):
+    sys.exit(f"internzero needs Python 3.9 or newer; this is {sys.version.split()[0]}. "
+             "Install a current Python from python.org, then try again.")
 from pathlib import Path
 
 if __package__:
@@ -435,6 +439,10 @@ def apply_action(c, kind, note="", *, companies=None, sent_date=None):
     return True
 
 
+def contact_label(person):
+    return person["name"] if contact_address(person) else f"{person['name']} (find a published address first)"
+
+
 def next_contact(c):
     contacts = c.get("contacts") or []
     bounced = {contact_address(p) for p in contacts if p.get("bounced") and contact_address(p)}
@@ -655,7 +663,7 @@ def write_today(companies, *, valid=None, pending=()):
         L += ["## Follow-ups withheld", ""]
         for c in blocked:
             person = next_contact(c)
-            suggestion = f"Review next contact: {person['name']}." if person else "Research another contact."
+            suggestion = f"Review next contact: {contact_label(person)}." if person else "Research another contact."
             L += [f"- {c['company']}: the original address is invalid. {suggestion}"]
         L.append("")
     if ready:
@@ -764,7 +772,7 @@ def main():
                 msg += f"; follow-up {n + 1} due {due:%a %b %d} if no reply"
             if kind == "BOUNCED":
                 person = next_contact(c)
-                msg += f"; next contact: {person['name']}" if person else "; research another contact"
+                msg += f"; next contact: {contact_label(person)}" if person else "; research another contact"
             print(msg)
         valid = valid_records(companies)
         write_pipeline(valid)

@@ -2,7 +2,7 @@
 
 The discovery, signals, verification and pipeline scripts are adapted from the MIT-licensed
 [jobhunter-plugin engine](https://github.com/ibrhmyi/jobhunter-plugin/tree/main/plugins/jobhunter/engine).
-They use Python 3.10 or newer and no packages. Run the commands below from the installed
+They use Python 3.9 or newer and no packages. Run the commands below from the installed
 `internzero` skill directory, or from `skills/internzero/` in a source checkout.
 
 - `python3 scripts/discover.py --roles` starts with the yc-oss mirror. It shortlists five by

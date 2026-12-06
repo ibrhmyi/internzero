@@ -1,6 +1,6 @@
 # Install internzero
 
-Use Node.js 22.20 or newer for the skills installer and Python 3.10 or newer for the engine.
+Use Node.js 22.20 or newer for the skills installer and Python 3.9 or newer for the engine (on a Mac, the `python3` from Apple's Command Line Tools works).
 Run `npx skills add ibrhmyi/internzero` from the project where you want to use the skills, and
 choose your agent when prompted. If the repository is private, your GitHub access must allow you to read it.
 
@@ -28,6 +28,14 @@ and locations, never key values. If it warns, follow the suggested `unset` comma
 the named setting, then restart the host and sign in. The check doesn't verify your plan.
 
 > Here's my resume, find me 5 startups to email.
+
+In Claude Code, each skill pre-approves its own engine commands while it runs, so a first run
+shouldn't stop for a permission prompt at every step. Deleting data still asks first, and so do
+any web pages the agent opens with its own tools.
+
+Run internzero on your own computer. Finding startups and checking addresses need direct HTTPS,
+and your workspace lives in `~/.internzero/`. In a cloud session the lookups fail and the workspace,
+including your do-not-contact list, disappears when the session ends.
 
 ## Claude Code plugin instead of the skills installer
 

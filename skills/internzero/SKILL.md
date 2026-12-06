@@ -1,6 +1,7 @@
 ---
 name: internzero
 description: Use when a CS student wants to "find an internship", "find me 5 startups to email", "set up internzero" or "show today's startup queue". Coordinates setup and the next step.
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py") Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --check) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" --recheck-ready) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" stats) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/build.py" block *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/discover.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/signals.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/verify.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/lint.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/proof.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/ledger.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/connections.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/doctor.py" *)
 ---
 
 # internzero
@@ -10,8 +11,10 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 
 ## Start with the student
 
-1. Run the Python commands from the directory containing this installed `SKILL.md`, not from the
-   student's project. Its bundled `scripts/` directory is also used by the companion skills.
+1. The engine is this skill's `scripts/` folder, shared with the companion skills. In this pack,
+   `python3 scripts/<script>.py` is short for `python3 "${CLAUDE_SKILL_DIR}/scripts/<script>.py"`: always
+   run that full form, from any folder, including for commands in the companion skills. Where a
+   host doesn't expand `${CLAUDE_SKILL_DIR}`, it means the folder containing this SKILL.md.
    Run `python3 scripts/build.py --check` before writing anything. If the scripts are missing, ask
    the student to reinstall internzero; if the workspace is unsafe, stop. Data stays in
    `~/.internzero/`, outside Git. Never initialize a repo there, attach a remote, sync or upload it.
@@ -48,6 +51,8 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 - `proof` suggests a small, student-owned piece of work.
 - `write-note` prepares a private draft. It stays in research until it passes lint, gets a fresh
   founder review, and the student rewrites the opener and the revised note passes lint.
+  For a queue of several notes, finish research and drafts for all of them first, then ask the
+  student for every opener rewrite in one message, so they answer once instead of five times.
 - `replies` coaches the next step from a response the student shares.
 
 Use the Python scripts for fetching, filtering and verification. For a five-company run, start with

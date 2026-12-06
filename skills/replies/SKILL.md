@@ -1,13 +1,17 @@
 ---
 name: replies
 description: Use to "coach a founder response", "turn a response into a referral" or "classify a pasted response" the student shares.
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" block *)
 ---
 
 # replies
 
 If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
 
-Run Python commands from the sibling `internzero` skill directory in the same installation.
+Engine commands live in the sibling `internzero` skill. Below, `python3 scripts/<script>.py` is short for
+`python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/<script>.py"`; run that full form from any folder. If
+the `internzero` skill is loaded, use the command form it gives instead. Where a host doesn't expand
+`${CLAUDE_SKILL_DIR}`, it means the folder containing this SKILL.md.
 
 Work only from a message the student pastes or reports. Do not open or monitor their mailbox.
 Classify before recording anything. Honor opt-outs permanently: run

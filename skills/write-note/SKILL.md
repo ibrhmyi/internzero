@@ -1,13 +1,17 @@
 ---
 name: write-note
 description: Use to "write a founder note", "draft outreach" or "draft a follow-up" after recipient and company research.
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" review *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/build.py" mark *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/lint.py" *)
 ---
 
 # write-note
 
 If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
 
-Run Python commands from the sibling `internzero` skill directory in the same installation.
+Engine commands live in the sibling `internzero` skill. Below, `python3 scripts/<script>.py` is short for
+`python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/<script>.py"`; run that full form from any folder. If
+the `internzero` skill is loaded, use the command form it gives instead. Where a host doesn't expand
+`${CLAUDE_SKILL_DIR}`, it means the folder containing this SKILL.md.
 
 Use the local `profile.md`, a confirmed recipient with address provenance, and a sourced product
 detail. Keep the company source alongside the draft; don't add extra links to the note.
@@ -49,7 +53,9 @@ mentioning an artifact, including in a follow-up. Lint only reads the saved chec
 Run `python3 scripts/lint.py <slug>` and fix the
 reported issues without inventing evidence.
 
-**Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read as
+**Founder's-eye review:** Start a fresh context with only the subject and note: in Claude Code, a
+subagent (the Agent or Task tool) whose prompt holds just those two; in other hosts, their
+equivalent. For several notes, start one reviewer per note, in parallel. Ask it to read as
 a busy founder and say whether it would answer, what caught its attention, and what felt generic
 or unclear. Share that judgment with the student. Record the verdict on the saved text with
 `python3 scripts/build.py review <slug> <yes|no|"leaning no">`. If it isn't an unqualified `yes`,

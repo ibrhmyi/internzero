@@ -1,6 +1,7 @@
 ---
 name: find-startups
 description: Use to "find startups with recent signals", "shortlist startup targets" or "rank startup opportunities" for a CS student.
+allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/discover.py" *) Bash(python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/signals.py" *)
 ---
 
 # find-startups
@@ -9,8 +10,14 @@ If the sibling `internzero` skill's `scripts/` directory can't be found, stop an
 
 Read the student's local interests and availability and honor `feedback.md` and `do-not-contact.md`;
 discovery already drops companies on the do-not-contact list.
-Do not target by work authorization. Run Python commands from the sibling `internzero` skill directory
-in the same installation, which bundles the engine. Start with `python3 scripts/discover.py --roles`.
+Do not target by work authorization.
+
+Engine commands live in the sibling `internzero` skill. Below, `python3 scripts/<script>.py` is short for
+`python3 "${CLAUDE_SKILL_DIR}/../internzero/scripts/<script>.py"`; run that full form from any folder. If
+the `internzero` skill is loaded, use the command form it gives instead. Where a host doesn't expand
+`${CLAUDE_SKILL_DIR}`, it means the folder containing this SKILL.md.
+
+Start with `python3 scripts/discover.py --roles`.
 It shortlists five by default and caps research at ten.
 
 For a named company, research just that company. Use the yc-oss mirror for discovery, individual YC
