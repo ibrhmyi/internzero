@@ -6,7 +6,7 @@
 
 This stays empty until Ibrahim fills it from his local ledger.
 
-**Install:** `npx skills add ibrhmyi/internzero` ([Claude Code, Codex, and Cursor setup](docs/install.md)).
+**Install:** `npx skills add ibrhmyi/internzero` ([Claude Code with Claude, Codex with ChatGPT, Gemini CLI or Antigravity CLI with Google, and Cursor](docs/install.md)). Sign in to your host, not internzero.
 
 **Try it on one startup tonight:** “Here's my résumé. Help me find one small thing I could build for [startup] and draft a note I can review.”
 
