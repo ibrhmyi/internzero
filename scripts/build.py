@@ -3,7 +3,7 @@
 
   python3 scripts/build.py --check
   python3 scripts/build.py
-  python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|UNDO>
+  python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
@@ -77,7 +77,7 @@ def problems(c, *, companies=()):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
-    ignored = {"_path", "_modified"}
+    ignored = {"_path", "_modified", "_undo", "_undo_history", "ledger_events"}
     if c.get("status") != "ready":
         ignored.update(("email", "followups"))
     if PLACEHOLDER.search(json.dumps({k: v for k, v in c.items() if k not in ignored})):
@@ -153,6 +153,85 @@ def note_feedback(line):
     path.write_text(text + f"- {dt.date.today().isoformat()}: {line}\n", encoding="utf-8")
 
 
+def legacy_events(c):
+    events = []
+    if c.get("sent_on"):
+        events.append({"kind": "SENT", "date": c["sent_on"]})
+        events.extend({"kind": "FOLLOWUP", "date": date} for date in c.get("followups_sent", []))
+        if c.get("status") == "auto_replied" or (c.get("_undo") or {}).get("status") == "auto_replied":
+            events.append({"kind": "AUTO_REPLIED"})
+        if c.get("replied_on"):
+            events.append({"kind": "REPLIED", "date": c["replied_on"]})
+    if c.get("status") == "skipped" or c.get("skip_reason") is not None:
+        events.append({"kind": "SKIP"})
+    return events
+
+
+LEDGER_MARKS = ("SENT", "FOLLOWUP", "REPLIED", "AUTO_REPLIED", "SKIP", "CALL", "INTERVIEW", "OA", "OFFER")
+MILESTONES = ("CALL", "INTERVIEW", "OA", "OFFER")
+REPLIES = ("REPLIED", "AUTO_REPLIED")
+TEAM_INBOXES = {"contact", "hello", "hi", "info", "team", "support", "jobs", "careers", "hiring",
+                "founder", "founders", "press", "sales"}
+
+
+def primary_address(c):
+    return ((c.get("contacts") or [{}])[0].get("email") or "").strip().lower()
+
+
+def is_team_address(address):
+    return (address or "").split("@", 1)[0].strip().lower() in TEAM_INBOXES
+
+
+def reply_event(c, kind, today, history, address):
+    current = primary_address(c)
+    address = address.lower() or current
+    sends = [i for i, event in enumerate(history) if event["kind"] == "SENT"]
+    if not sends:
+        return None, False
+    target = next((i for i in reversed(sends) if address and history[i].get("address") == address), sends[-1])
+    active = target == sends[-1]
+    preceding_send = target
+    for i, event in enumerate(history[target + 1:], target + 1):
+        if event["kind"] == "SENT":
+            preceding_send = i
+        elif (event["kind"] in (kind, "REPLIED") and event.get("send_index", preceding_send) == target):
+            return None, active
+    return {"kind": kind, "date": today, "address": address or None, "send_index": target}, active
+
+
+def send_event(c, kind, today, history):
+    primary = (c.get("contacts") or [{}])[0]
+    if kind == "FOLLOWUP":
+        first = next(event for event in reversed(history) if event["kind"] == "SENT")
+        attribution = {key: first.get(key) for key in ("address", "person", "signal", "proof_rung")}
+    else:
+        rung = (c.get("email") or {}).get("proof_rung", 1)
+        address = primary_address(c)
+        name = " ".join((primary.get("name") or "").casefold().split())
+        attribution = {"address": address or None,
+                       "person": name if name and not is_team_address(address) else None,
+                       "signal": (c.get("signal") or {}).get("type"),
+                       "proof_rung": rung if type(rung) is int and rung in (1, 2, 3) else None}
+    return {"kind": kind, "date": today, **attribution}
+
+
+def undo_legacy_reply(c):
+    history = c.get("ledger_events", [])
+    latest_send = next((i for i in range(len(history) - 1, -1, -1) if history[i]["kind"] == "SENT"), None)
+    status = "sent"
+    if latest_send is not None:
+        for index in range(len(history) - 1, latest_send, -1):
+            event = history[index]
+            if event.get("send_index", latest_send) != latest_send:
+                continue
+            if event["kind"] == "REPLIED":
+                del history[index]
+            elif event["kind"] == "AUTO_REPLIED":
+                status = "auto_replied"
+    c.pop("replied_on", None)
+    c["status"] = status
+
+
 def apply_action(c, kind, note="", *, companies=None):
     """Record an action the student already took; never deliver a note."""
     if companies is None and kind in ("READY", "SENT", "UNDO"):
@@ -171,16 +250,25 @@ def apply_action(c, kind, note="", *, companies=None):
                     else:
                         primary.pop(key, None)
             del c["_undo"]
+            if c.get("_undo_history"):
+                c["_undo"] = c["_undo_history"].pop()
+                if not c["_undo_history"]:
+                    del c["_undo_history"]
             for field, value in previous.items():
                 if field == "contacts":
+                    continue
+                if field == "ledger_length":
+                    if value is None:
+                        c.pop("ledger_events", None)
+                    else:
+                        del c["ledger_events"][value:]
                     continue
                 if value is None:
                     c.pop(field, None)
                 else:
                     c[field] = value
         elif c.get("status") == "replied" and c.get("sent_on"):
-            c.pop("replied_on", None)
-            c["status"] = "sent"
+            undo_legacy_reply(c)
         else:
             return False
         if c.get("status") == "ready" and problems(c, companies=companies):
@@ -193,6 +281,8 @@ def apply_action(c, kind, note="", *, companies=None):
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
     company = c.get("company") or c.get("slug")
+    history = c["ledger_events"] if "ledger_events" in c else legacy_events(c)
+    event = None
     if kind == "SKIP" and c.get("status") in ("ready", "research", "rewrite"):
         c["status"], c["skip_reason"] = "skipped", note
         note_feedback(f"Skipped {company}" + (f": {note}" if note else ""))
@@ -218,15 +308,35 @@ def apply_action(c, kind, note="", *, companies=None):
         previous["contacts"] = [deepcopy(c["contacts"][0])]
         c["contacts"][0].update(deliverability="invalid", bounced=True, deliverability_note="reported bounce")
         c["status"] = "research"
-    elif kind == "AUTO_REPLIED" and c.get("status") == "sent":
-        c["status"] = "auto_replied"
-    elif kind == "REPLIED" and c.get("status") in ("sent", "auto_replied"):
-        c["status"], c["replied_on"] = "replied", today
+    elif kind in REPLIES:
+        event, active = reply_event(c, kind, today, history, note)
+        if event is None:
+            return False
+        if active and c.get("status") in ("sent", "auto_replied"):
+            if kind == "REPLIED":
+                c["status"], c["replied_on"] = "replied", today
+            else:
+                c["status"] = "auto_replied"
     elif kind == "CLOSE" and c.get("status") != "closed":
         c["status"] = "closed"
+    elif kind in MILESTONES and any(event["kind"] == "SENT" for event in history):
+        if any(event["kind"] == kind for event in history):
+            return False
     else:
         return False
+    if "_undo" in c:
+        c.setdefault("_undo_history", []).append(c["_undo"])
     c["_undo"] = {field: value for field, value in previous.items() if value != c.get(field)}
+    if kind in LEDGER_MARKS:
+        c["_undo"]["ledger_length"] = len(history) if "ledger_events" in c else None
+        if kind in ("SENT", "FOLLOWUP"):
+            event = send_event(c, kind, today, history)
+        elif event is None:
+            event = {"kind": kind, "date": today}
+        c.setdefault("ledger_events", history).append(event)
+    elif kind == "CLOSE" and history and "ledger_events" not in c:
+        c["_undo"]["ledger_length"] = None
+        c["ledger_events"] = history
     save(c)
     return True
 
@@ -342,8 +452,9 @@ def main():
         for action in recorded:
             print("recorded", action)
         action = f"{kind} {slug}"
-        ok = action not in recorded and apply_action(
-            c, kind, sys.argv[4] if len(sys.argv) > 4 else "", companies=companies)
+        note = sys.argv[4] if len(sys.argv) > 4 else ""
+        ok = (action not in recorded or (kind in REPLIES and note)) and apply_action(
+            c, kind, note, companies=companies)
         if not ok:
             print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
         else:

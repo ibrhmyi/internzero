@@ -15,7 +15,6 @@ else:
     import build
     import signals
 
-GENERIC = {"contact", "hello", "hi", "info", "team", "support", "jobs", "careers", "hiring", "founder", "founders", "press", "sales"}
 ADDRESS = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.I)
 
 
@@ -67,9 +66,9 @@ def learn_patterns(known):
     for k in known or []:
         if not isinstance(k, dict) or "@" not in k.get("email", "") or not k.get("name"):
             continue
-        local = k["email"].split("@")[0].lower()
-        if local in GENERIC or local in ("founder", "founders", "team"):
+        if build.is_team_address(k["email"]):
             continue  # shared inboxes say nothing about how people's addresses look
+        local = k["email"].split("@", 1)[0].lower()
         f, l = split_name(k["name"])
         for name, make in PATTERNS.items():
             if f and (l or name == "first") and any(make(n, l) == local for n in short_names(f)):
@@ -105,7 +104,7 @@ def check(company, cache):
         level, note, evidence = "invalid", "no usable address source", ""
         if person.get("bounced"):
             note, evidence = "reported bounce", person.get("deliverability_source", "")
-        elif match and local in GENERIC and not (
+        elif match and build.is_team_address(email) and not (
             local == "founders" and same_site and isinstance(company.get("team_size"), int)
             and 0 < company["team_size"] < 20 and published(email, source)
         ):

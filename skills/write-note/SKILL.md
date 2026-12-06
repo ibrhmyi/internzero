@@ -25,7 +25,8 @@ offers a dedicated draft action and the student explicitly chooses it. Prefer te
 Do not grant mailbox access. The student reviews the recipient and text.
 
 **Gate:** Save the draft with status `research` or `rewrite`. In `email`, keep the
-`subject`, the `body`, and `company_details` entries with the exact draft sentence as
+`subject`, the `body`, the selected `proof_rung` as an integer (use 1 for the default idea),
+and `company_details` entries with the exact draft sentence as
 `text` and its supporting `url` (also in the record's `sources`). Confirm the supporting
 page actually backs the sentence. Match each student claim to a standalone confirmed fact in
 `profile.md`; don't add facts just to make the draft pass. Keep ideas separate from claims,
