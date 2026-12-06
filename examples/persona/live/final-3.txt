@@ -1,0 +1,9 @@
+Subject: One null cell in the comparison view
+
+Opal SQL puts the changed cells right next to the original query.
+
+I'm studying CS, graduate in May 2028, and hope to intern from June through August.
+
+I could try a two-row fixture with an empty string changing to null, so users can distinguish a missing value from a blank one at a glance.
+
+Would you have 15 minutes to talk this week?

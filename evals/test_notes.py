@@ -26,6 +26,97 @@ def evaluate(case):
 
 
 class NoteFixtures(unittest.TestCase):
+    def test_similarity_does_not_join_words_across_the_skipped_intro(self):
+        intro = "I'm a CS student looking for a summer internship."
+        left = "one two three four five six"
+        right = "seven eight nine ten eleven"
+        with_intro = {"company": "Orbit", "email": {"subject": "Broken query",
+                      "body": f"Orbit shows {left}. {intro} {right}."}}
+        without_intro = {"company": "Quill", "email": {"subject": "Log retry",
+                         "body": f"Quill logs {left} {right}."}}
+        self.assertTrue(lint.unique_note(with_intro, [without_intro], {lint.normalized(intro)}))
+
+    def test_reused_profile_intro_does_not_hide_other_shared_text(self):
+        intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."
+        detail = "Orbit saves failing queries as fixtures."
+        prior_detail = "Quill lists retry attempts by job."
+        idea = "I could write a local replay fixture to make it easier to spot missing query results."
+        ask = "Could we talk for 15 minutes this week?"
+        prior = {"company": "Quill", "subject": "Job retries",
+                 "body": f"{prior_detail}\n{intro}\nOne idea is to sample retry logs.\nCan we chat for 15 minutes this week?"}
+        case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail}\n{intro}\n{idea}\n{ask}",
+                "profile": f"- {intro}", "others": [prior]}
+        self.assertEqual(evaluate(case), [])
+        prior["body"] = f"{prior_detail}\n{intro}\n{idea}\nCan we chat for 15 minutes this week?"
+        self.assertEqual(evaluate(case), ["note too similar to another note"])
+
+    def test_reused_profile_proof_statement_still_counts_as_overlap(self):
+        intro = "I'm a CS student looking for a summer internship."
+        proof = "I maintain a local parser fixture that maps every invalid input to its expected diagnostic."
+        detail = "Orbit saves failing queries as fixtures."
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{intro}\n{proof}\nCould we talk for 15 minutes this week?",
+                "profile": f"- {intro}\n- {proof}"}
+        self.assertEqual(evaluate(case), [])
+        prior = {"company": "Quill", "subject": "Job retries",
+                 "body": f"Quill lists retries by job.\n{intro}\n{proof}\nCan we chat for 15 minutes this week?"}
+        self.assertEqual(evaluate({**case, "others": [prior]}), ["note too similar to another note"])
+
+    def test_reused_profile_sentence_about_internal_tools_is_not_exempt(self):
+        proof = "I maintain internal tooling that maps every invalid input to its expected diagnostic."
+        detail = "Orbit saves failing queries as fixtures."
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{proof}\nCould we talk for 15 minutes this week?",
+                "profile": f"- {proof}"}
+        self.assertEqual(evaluate(case), [])
+        prior = {"company": "Quill", "subject": "Job retries",
+                 "body": f"Quill lists retries by job.\n{proof}\nCan we chat this week?"}
+        self.assertEqual(evaluate({**case, "others": [prior]}), ["note too similar to another note"])
+
+    def test_reused_profile_intro_can_say_hoping_to_land_an_internship(self):
+        intro = "I'm a third-year CS student hoping to land a summer internship."
+        detail = "Orbit saves failing queries as fixtures."
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{intro}\nCould we talk for 15 minutes this week?",
+                "profile": f"- {intro}",
+                "others": [{"company": "Quill", "subject": "Job retries",
+                            "body": f"Quill lists retries by job.\n{intro}\nCan we chat this week?"}]}
+        self.assertEqual(evaluate(case), [])
+
+    def test_student_internship_intro_uses_confirmed_profile_wording(self):
+        detail = "Orbit's CLI saves failing queries as fixtures."
+        intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."
+        body = f"{detail}\n{intro}\nI could add a replay fixture so users can isolate parse failures.\nCould we talk for 15 minutes this week?"
+        case = {"detail": detail, "subject": "A replay for parse failures", "body": body}
+        self.assertEqual(evaluate({**case, "profile": f"- {intro}"}), [])
+        self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
+
+    def test_abbreviated_school_name_stays_in_the_profile_intro(self):
+        intro = "I'm at St. John's University, graduating in May 2028 and looking for a summer internship."
+        detail = "Orbit saves failing queries as fixtures."
+        ask = "Could we talk for 15 minutes this week?"
+        case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail} {intro} {ask}",
+                "profile": f"- {intro}"}
+        self.assertEqual(evaluate(case), [])
+        for abbreviation in ("St.", "Dr.", "Mr.", "Ms.", "Mrs.", "Jr.", "Sr.", "U.S.", "Inc.", "vs.", "e.g.", "i.e."):
+            with self.subTest(abbreviation=abbreviation):
+                sentence = f"An example contains {abbreviation} two words."
+                self.assertEqual(lint.units(f"{sentence} {ask}"), [sentence, ask])
+
+    def test_opener_ending_in_inc_keeps_the_following_intro_separate(self):
+        detail = "Orbit lists its fixtures under Orbit Labs Inc."
+        intro = "I'm a CS student looking for a summer internship."
+        ask = "Could we talk for 15 minutes this week?"
+        case = {"detail": detail, "subject": "Query fixtures", "body": f"{detail} {intro} {ask}",
+                "profile": f"- {intro}"}
+        self.assertEqual(evaluate(case), [])
+        for abbreviation in ("Inc.", "Jr.", "Sr.", "U.S."):
+            with self.subTest(abbreviation=abbreviation):
+                self.assertEqual(lint.units(f"About {abbreviation} Next sentence."),
+                                 [f"About {abbreviation}", "Next sentence."])
+                self.assertEqual(lint.units(f"About {abbreviation} 42 examples."),
+                                 [f"About {abbreviation} 42 examples."])
+
     def test_newer_notes_do_not_make_an_existing_ready_note_fail_similarity(self):
         phrase = "I could add a tiny example that recreates the timeout and checks the failure message."
         older = {"company": "Orbit", "ready_on": "2026-01-01",

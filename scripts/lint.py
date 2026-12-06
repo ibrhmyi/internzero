@@ -58,12 +58,30 @@ def has_student_claim(text):
     return bool(STUDENT_CLAIM.search(CONDITIONAL_VERB.sub(" ", text)))
 
 
-def units(body):
+SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
+NONTERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:st|dr|mr|ms|mrs|vs|e\.g|i\.e)\.$", re.I)
+POSSIBLY_TERMINAL_ABBREVIATION = re.compile(r"(?<!\w)(?:jr|sr|u\.s|inc)\.$", re.I)
+INTERNSHIP_INTENT = re.compile(r"\bintern(s|ed|ing|ship|ships)?\b")
+
+
+def sentence_units(line):
+    start = 0
+    for boundary in SENTENCE_SPACE.finditer(line):
+        following = line[boundary.end():boundary.end() + 1]
+        if (NONTERMINAL_ABBREVIATION.search(line, start, boundary.start())
+                or ((following.islower() or following.isdigit())
+                    and POSSIBLY_TERMINAL_ABBREVIATION.search(line, start, boundary.start()))):
+            continue
+        yield line[start:boundary.start()]
+        start = boundary.end()
+    yield line[start:]
+
+
+def units(body, *, skip_greeting=True):
     lines = body.strip().splitlines()
-    if lines and GREETING.fullmatch(lines[0].strip()):
+    if skip_greeting and lines and GREETING.fullmatch(lines[0].strip()):
         lines.pop(0)
-    return [part.strip() for line in lines
-            for part in re.split(r"(?<=[.!?])\s+", line.strip()) if part.strip()]
+    return [part.strip() for line in lines for part in sentence_units(line) if part.strip()]
 
 
 def profile_facts(profile):
@@ -99,21 +117,33 @@ def note_date(record):
     return (record.get("_modified") or 0) / 1_000_000_000
 
 
-def unique_note(record, others):
+def similarity_runs(body, facts):
+    tokens = []
+    parts = units(body, skip_greeting=False)
+    intro_index = 2 if parts and GREETING.fullmatch(parts[0]) else 1
+    for index, unit in enumerate(parts):
+        if index == intro_index and (intro := normalized(unit)) in facts and INTERNSHIP_INTENT.search(intro):
+            tokens.clear()
+            continue
+        for token in words(unit):
+            tokens.append(token)
+            if len(tokens) >= 10:
+                yield tuple(tokens[-10:])
+
+
+def unique_note(record, others, facts=()):
     email = record["email"]
     opener = next(iter(units(email["body"])), "")
     company = record.get("company", "")
     subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
-    tokens = words(email["body"])
-    runs = {tuple(tokens[i:i + 10]) for i in range(len(tokens) - 9)}
+    runs = set(similarity_runs(email["body"], facts))
     cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
     prior = [(date, c) for c in others if (date := note_date(c)) < cutoff]
     recent = sorted(prior, key=lambda item: item[0], reverse=True)[:3]
     for _, other in prior:
         note = other["email"]
-        tokens = words(note.get("body") or "")
-        if any(tuple(tokens[i:i + 10]) in runs for i in range(len(tokens) - 9)):
+        if any(run in runs for run in similarity_runs(note.get("body") or "", facts)):
             return False
     for _, other in recent:
         note, name = other["email"], other.get("company", "")
@@ -210,7 +240,7 @@ def problems(record, profile, companies=()):
 
     others = [c for c in companies if c.get("slug") != record.get("slug")
               and (c.get("email") or {}).get("body") and (c.get("email") or {}).get("subject")]
-    if not unique_note(record, others):
+    if not unique_note(record, others, facts):
         errors.append("note too similar to another note")
     return errors
 
