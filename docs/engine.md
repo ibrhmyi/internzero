@@ -42,7 +42,12 @@ Save the opening product detail and any other company claims in `email.company_d
 as `{"text": "...", "url": "..."}` entries; the URL must also appear in `sources`. Put each
 confirmed student fact on its own line in `profile.md` (bullets are fine) and use the same
 wording in the note. The offline gate checks that evidence is present and matches the text;
-the student and agent still check that pages actually support the claims and artifact links work.
+the student and agent still check that pages actually support the claims.
+For rung 2 or 3, save the link in `email.artifact_url` and run `python3 scripts/proof.py <slug>`
+before using it in a note. For a follow-up, put the proof fields under `followup_proof["1"]`
+or `followup_proof["2"]` and add `--followup 1` or `--followup 2`. The check uses guarded
+public HTTP; lint uses only the stored URL and result. A working link does not establish
+who made the artifact or whose repository hosts it.
 For similarity it rejects a shared ten-word run anywhere in the saved notes, or a matching
 four-word opener or three-word subject pattern (normalizing the company name) in the three preceding notes.
 Recency uses the ready timestamp, falling back to the record's modification time for older notes.
@@ -64,6 +69,14 @@ Recency uses the ready timestamp, falling back to the record's modification time
   Time to reply is the median calendar days between first-send and first-human-reply recording;
   report events promptly, since delayed recording can skew it.
 - A first note snapshots its signal type, recipient name and `email.proof_rung` (1 by default).
-  Follow-ups inherit their first note's grouping. Old records contribute only the outcomes still
+  A follow-up can record its own tag; the ledger groups a thread by the rung of its first note.
+  Old records contribute only the outcomes still
   present in their saved state; historical attribution is unlabeled rather than guessed from
   current contact or draft data. A rate or median with no denominator is shown as `null`.
+
+## Warm paths
+
+Put your own export at `~/.internzero/Connections.csv` and run
+`python3 scripts/connections.py <slug> ["Additional Team Member" ...]`. Matches are based on
+names, including saved contacts; confirm the match before using it. The script reads both CSV
+formats locally, does not load any profile URL, and does not copy the export.

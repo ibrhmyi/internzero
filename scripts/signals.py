@@ -96,13 +96,17 @@ class PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def get(url, timeout=15):
+def open_public(url, timeout=15):
     if not public_url(url):
         raise ValueError("unsupported source URL")
     req = urllib.request.Request(url, headers=UA)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), PublicRedirectHandler(),
                                          PublicHTTPHandler(), PublicHTTPSHandler())
-    with opener.open(req, timeout=timeout) as response:
+    return opener.open(req, timeout=timeout)
+
+
+def get(url, timeout=15):
+    with open_public(url, timeout) as response:
         return response.read().decode("utf-8", "replace")
 
 

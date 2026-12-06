@@ -17,6 +17,7 @@ def evaluate(case):
             "company_details": [{"text": case["detail"], "url": case.get("source", SOURCE)}],
         },
     }
+    record["email"].update(case.get("proof", {}))
     others = [{"slug": note["company"].lower(), "company": note["company"],
                "email": {"subject": note["subject"], "body": note["body"]},
                "ready_on": note.get("ready_on"), "_modified": note.get("_modified", 0)}
@@ -70,7 +71,12 @@ class NoteFixtures(unittest.TestCase):
             for case, fact in ((subject_case, claim), (idea_case, idea)):
                 with self.subTest(verb=verb, subject=case["subject"]):
                     self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
-                    self.assertEqual(evaluate({**case, "profile": f"- {fact}"}), [])
+                    backed = {**case, "profile": f"- {fact}"}
+                    if verb in ("wrote", "created", "shipped"):
+                        url = "https://example.org/parser"
+                        backed.update(body=f"{case['body']}\n{url}", proof={"proof_rung": 2, "artifact_url": url,
+                                      "artifact_check": {"url": url, "working": True}})
+                    self.assertEqual(evaluate(backed), [])
 
     def test_proposed_ideas_can_use_hypotheticals_but_not_unbacked_actual_claims(self):
         detail = "Orbit's CLI saves failing queries as fixtures."
@@ -97,3 +103,13 @@ class NoteFixtures(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case["id"]):
                 self.assertEqual(evaluate(case), case["expected"])
+
+    def test_profile_backed_artifact_claims_still_need_a_checked_link(self):
+        case = json.loads((FIXTURES / "bad-artifact.json").read_text(encoding="utf-8"))
+        self.assertEqual(evaluate(case), case["expected"])
+        for assertion in ("I built", "I just made", "I already shipped", "I wrote",
+                          "I had already built", "I'd already built", "I've recently built"):
+            with self.subTest(assertion=assertion):
+                changed = {**case, **{key: case[key].replace("I recently built", assertion)
+                                      for key in ("body", "profile")}}
+                self.assertEqual(evaluate(changed), case["expected"])
