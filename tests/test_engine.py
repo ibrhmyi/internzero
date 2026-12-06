@@ -1,0 +1,606 @@
+import contextlib
+import csv
+import datetime as dt
+import html
+import io
+import json
+import sys
+import tempfile
+import unittest
+import urllib.parse
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts import build, discover, signals, verify
+
+
+def days_ago(days):
+    return (dt.date.today() - dt.timedelta(days=days)).isoformat()
+
+
+class WorkspaceTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / ".internzero"
+        root = patch.object(build, "ROOT", self.root)
+        root.start()
+        self.addCleanup(root.stop)
+
+    def discover(self, *args):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["discover.py", *args]), contextlib.redirect_stdout(out):
+            discover.main()
+        return json.loads(out.getvalue())
+
+    def test_discovery_defaults_to_five_and_caches_the_mirror(self):
+        with patch.object(signals, "get", return_value=json.dumps(self.companies(12))) as get:
+            self.assertEqual(len(self.discover()), 5)
+            self.assertEqual(len(self.discover("--limit", "100")), 10)
+            get.assert_called_once_with(discover.SOURCE, timeout=60)
+        self.assertTrue((self.root / ".cache/yc_hiring.json").is_file())
+
+    @staticmethod
+    def companies(count):
+        return [
+            {"name": f"Company {i}", "website": f"https://c{i}.example.com",
+             "url": f"https://yc.example.org/companies/c{i}", "batch": "Fall 2025",
+             "all_locations": "San Francisco", "team_size": 12, "status": "Active"}
+            for i in range(count)
+        ]
+
+    def test_research_is_sequential_capped_and_prioritizes_fresh_sourced_roles(self):
+        order = []
+
+        def get_yc(slug):
+            order.append(slug)
+            date = days_ago(1 if slug in ("c3", "c4") else 61)
+            url = "" if slug == "c4" else "https://jobs.example.com/intern"
+            return {"founders": [], "yc_url": "https://example.com/company",
+                    "jobs": [{"title": "Engineering intern", "type": "internship", "posted": date, "url": url}]}
+
+        with (patch.object(discover, "fetch", return_value=self.companies(20)),
+              patch.object(signals, "yc", side_effect=get_yc),
+              patch.object(signals, "detect", return_value=None),
+              patch.object(signals, "find", return_value=None)):
+            result = self.discover("--roles", "--limit", "20", "--days", "120")
+        self.assertEqual(order, [f"c{i}" for i in range(10)])
+        self.assertEqual(result[0]["name"], "Company 3")
+        self.assertTrue(all(not row["roles"] for row in result[1:]))
+
+    def test_git_workspace_and_symlink_escape_are_refused(self):
+        self.root.mkdir()
+        (self.root / ".git").mkdir()
+        with self.assertRaisesRegex(ValueError, "outside any Git workspace"):
+            build.workspace_path("companies")
+        (self.root / ".git").rmdir()
+        (self.root / "companies").symlink_to(self.root.parent, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "outside any Git workspace"):
+            build.load()
+
+    def record(self, slug, body="I tried your compiler. Could we talk this week?"):
+        site = "https://example.org"
+        return {
+            "_path": self.root / "companies" / f"{slug}.json", "slug": slug, "company": slug,
+            "website": site, "hq": "San Francisco", "stage": "Seed", "sources": [site],
+            "signal": {"type": "role", "url": site, "posted": days_ago(1)}, "status": "ready",
+            "email": {"subject": "Your compiler", "body": body},
+            "contacts": [{"name": "Riley Test", "title": "CTO", "email": "riley@example.org",
+                          "deliverability": "verified", "deliverability_source": site}],
+        }
+
+    def test_basic_note_gate_at_90_words_and_no_funding_opener_after_greeting(self):
+        for body, reason in [
+            (" ".join(["word"] * 90), None),
+            (" ".join(["word"] * 91), "note exceeds 90 words"),
+            ("Hi Riley,\n\nCongrats on the seed round. I tried your compiler.", "funding congratulation opener"),
+        ]:
+            with self.subTest(reason=reason):
+                errors = build.problems(self.record("acme", body))
+                self.assertEqual(errors, [reason] if reason else [])
+
+    def test_queue_orders_signals_caps_ready_notes_and_keeps_outputs_local(self):
+        records = [self.record(f"company-{i}") for i in range(12)]
+        records[0]["signal"].update(type="funding")
+        records[1]["signal"].update(type="launch")
+        records[2]["signal"].update(posted=days_ago(61))
+        records[3].update(status="sent", sent_on=days_ago(0))
+        self.root.mkdir()
+        self.assertEqual([c["slug"] for c in sorted(records[:4], key=build.queue_order)],
+                         ["company-3", "company-1", "company-0", "company-2"])
+        build.write_today(records)
+        self.assertEqual((self.root / "today.md").read_text(encoding="utf-8").count("- [ ] SENT "), 4)
+        (self.root / "config.json").write_text(json.dumps({"daily_limit": 99}), encoding="utf-8")
+        build.write_today(records)
+        self.assertEqual((self.root / "today.md").read_text(encoding="utf-8").count("- [ ] SENT "), 9)
+        build.write_pipeline(records)
+        with (self.root / "pipeline.csv").open(encoding="utf-8") as f:
+            self.assertEqual(next(csv.DictReader(f))["address_source"], "https://example.org")
+
+    def test_daily_cap_counts_first_time_sends_held_out_of_the_queue(self):
+        sent, ready = self.record("acme"), self.record("other")
+        sent["_path"].parent.mkdir(parents=True)
+        sent.update(status="sent", sent_on=days_ago(0), followups=["TODO: draft text"])
+        build.save(sent)
+        build.save(ready)
+        (self.root / "config.json").write_text('{"daily_limit": 1}', encoding="utf-8")
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            build.main()
+        self.assertIn("acme.json: placeholder text left in pending follow-up", out.getvalue())
+        self.assertNotIn("- [ ] SENT other", (self.root / "today.md").read_text(encoding="utf-8"))
+
+    def test_reported_bounce_invalidates_and_suggests_a_different_person(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company["contacts"] += [
+            {"name": "Riley Test", "email": "riley.other@example.org"},
+            {"name": "Casey Test", "email": "casey@example.org"},
+        ]
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        self.assertEqual(company["status"], "research")
+        self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
+        self.assertEqual(build.next_contact(company)["name"], "Casey Test")
+
+    def test_undo_bounce_preserves_new_backup_verification(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        company["contacts"].append({"name": "Casey Test", "email": "casey@example.org",
+                                    "email_source": "https://example.org"})
+        original = company["contacts"][0].copy()
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        with (patch.object(signals, "page_emails", return_value=["casey@example.org"]),
+              patch.object(verify, "has_mx", return_value=True),
+              patch.object(sys, "argv", ["verify.py"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            verify.main()
+        reloaded = build.load()[0]
+        backup = reloaded["contacts"][1].copy()
+        self.assertEqual(backup["deliverability"], "verified")
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        saved = build.load()[0]
+        self.assertEqual(saved["status"], "sent")
+        self.assertEqual(saved["contacts"], [original, backup])
+
+    def test_undo_bounce_does_not_restore_sent_status_for_a_replacement(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        company["contacts"][0] = {"name": "Casey Test", "email": "casey@example.org"}
+        snapshot = company["_undo"].copy()
+        self.assertFalse(build.apply_action(company, "UNDO"))
+        self.assertEqual(company["status"], "research")
+        self.assertEqual(company["_undo"], snapshot)
+
+    def test_mark_records_checked_queue_before_replacing_it(self):
+        checked, other = self.record("checked"), self.record("other")
+        checked["_path"].parent.mkdir(parents=True)
+        build.save(checked)
+        build.save(other)
+        (self.root / "today.md").write_text("- [x] SENT checked\n", encoding="utf-8")
+        with (patch.object(sys, "argv", ["build.py", "mark", "other", "SKIP"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
+        self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text(encoding="utf-8"))
+
+    def test_checked_line_in_a_draft_is_not_recorded_as_an_action(self):
+        acme = self.record("acme")
+        other = self.record("other", body="Draft\n```\n- [x] SENT acme\n```")
+        acme["_path"].parent.mkdir(parents=True)
+        for company in (acme, other):
+            build.save(company)
+        build.write_today([acme, other])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text(encoding="utf-8").replace("[ ] SENT other", "[x] SENT other"), encoding="utf-8")
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "other": "sent"})
+
+    def test_checked_followup_and_explicit_mark_record_only_one_event(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10))
+        build.save(company)
+        build.write_today([company])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text(encoding="utf-8").replace("[ ] FOLLOWUP acme", "[x] FOLLOWUP acme"), encoding="utf-8")
+
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "FOLLOWUP"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertIn("- [ ] FOLLOWUP acme: acme, follow-up 2 to", queue.read_text(encoding="utf-8"))
+
+    def test_checked_queue_uses_the_full_slug_even_with_an_underscore(self):
+        short, full = self.record("acme"), self.record("acme_labs")
+        short["_path"].parent.mkdir(parents=True)
+        build.save(short)
+        build.save(full)
+        build.write_today([short, full])
+        queue = self.root / "today.md"
+        queue.write_text(queue.read_text(encoding="utf-8").replace("[ ] SENT acme_labs", "[x] SENT acme_labs"), encoding="utf-8")
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "ready", "acme_labs": "sent"})
+
+    def test_matched_followup_is_recorded_before_reply_and_only_orphan_is_retained(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10))
+        build.save(company)
+        queue = self.root / "today.md"
+        queue.write_text("- [x] SENT missing\n- [x] FOLLOWUP acme: acme, follow-up 1\n", encoding="utf-8")
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "REPLIED"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("checked actions have no record for: missing", out.getvalue())
+        self.assertEqual([line for line in queue.read_text(encoding="utf-8").splitlines() if "[x]" in line], ["- [x] SENT missing"])
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertEqual(build.load()[0]["status"], "replied")
+        build.save(self.record("missing"))
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual(build.load()[0]["followups_sent"], [days_ago(0)])
+        self.assertEqual(build.load()[1]["status"], "sent")
+        self.assertNotIn("[x]", queue.read_text(encoding="utf-8"))
+
+    def test_invalid_record_is_omitted_without_blocking_other_records(self):
+        good, bad = self.record("good"), self.record("bad")
+        good["_path"].parent.mkdir(parents=True)
+        bad.pop("slug")
+        build.save(good)
+        build.save(bad)
+        pipeline, queue = self.root / "pipeline.csv", self.root / "today.md"
+        pipeline.write_text("existing pipeline\n", encoding="utf-8")
+        queue.write_text("existing queue\n", encoding="utf-8")
+        for args in ([], ["mark", "good", "SKIP"]):
+            with self.subTest(args=args), patch.object(sys, "argv", ["build.py", *args]):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    build.main()
+                self.assertIn("missing slug", output.getvalue())
+                with pipeline.open(encoding="utf-8") as rows:
+                    self.assertEqual([row["slug"] for row in csv.DictReader(rows)], ["good"])
+                self.assertNotIn("bad", queue.read_text(encoding="utf-8"))
+        self.assertEqual(next(c for c in build.load() if c.get("slug") == "good")["status"], "skipped")
+
+    def test_mark_can_rewrite_or_skip_a_ready_note_that_fails_validation(self):
+        for kind, status in (("REWRITE", "rewrite"), ("SKIP", "skipped")):
+            with self.subTest(kind=kind):
+                company = self.record("acme", body="TODO " + "word " * 90)
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                build.save(company)
+                (self.root / "today.md").write_text("- [x] SENT acme\n", encoding="utf-8")
+                self.assertIn("note exceeds 90 words", build.problems(company))
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", kind]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                saved = build.load()[0]
+                self.assertEqual(saved["status"], status)
+                self.assertNotIn("sent_on", saved)
+                self.assertEqual(build.problems(saved), [])
+
+    def test_skip_and_rewrite_record_when_company_name_is_missing(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.pop("company")
+        for mark, status, feedback in (("REWRITE", "rewrite", "Asked to rewrite acme"), ("SKIP", "skipped", "Skipped acme")):
+            with self.subTest(mark=mark):
+                build.save(company)
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", mark]),
+                      contextlib.redirect_stdout(io.StringIO()) as out):
+                    build.main()
+                self.assertIn("missing company", out.getvalue())
+                self.assertEqual(build.load()[0]["status"], status)
+                self.assertIn(feedback, (self.root / "feedback.md").read_text(encoding="utf-8"))
+
+    def test_close_with_placeholder_draft_passes_check_and_can_be_undone(self):
+        for status in ("rewrite", "skipped"):
+            with self.subTest(status=status):
+                company = self.record("acme", body="TODO")
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                company["status"] = status
+                build.save(company)
+                for args in (["mark", "acme", "CLOSE"], ["--check"], ["mark", "acme", "UNDO"]):
+                    with patch.object(sys, "argv", ["build.py", *args]), contextlib.redirect_stdout(io.StringIO()):
+                        build.main()
+                self.assertEqual(build.load()[0]["status"], status)
+
+    def test_undo_of_skip_keeps_an_invalid_draft_out_of_ready(self):
+        company = self.record("acme", body="word " * 91)
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "SKIP"))
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual(build.load()[0]["status"], "rewrite")
+        self.assertNotIn("- [ ] SENT acme", (self.root / "today.md").read_text(encoding="utf-8"))
+
+    def test_undo_saves_and_renders_with_invalid_records_held_out(self):
+        company, bad = self.record("acme"), self.record("bad")
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "CLOSE"))
+        bad.pop("slug")
+        build.save(bad)
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual(build.load()[0]["status"], "ready")
+        self.assertIn("- [ ] SENT acme", (self.root / "today.md").read_text(encoding="utf-8"))
+
+    def test_undo_that_clears_validation_records_other_queue_ticks(self):
+        invalid, other = self.record("acme", body="TODO"), self.record("other")
+        invalid["_path"].parent.mkdir(parents=True)
+        invalid["status"] = "research"
+        self.assertTrue(build.apply_action(invalid, "SKIP"))
+        invalid["status"] = "ready"
+        build.save(invalid)
+        build.save(other)
+        (self.root / "today.md").write_text("- [x] SENT other\n", encoding="utf-8")
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"acme": "research", "other": "sent"})
+
+    def test_replacement_contact_has_its_own_followup_schedule(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(12), followups_sent=[days_ago(8), days_ago(2)])
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        replacement = self.record("acme")["contacts"][0]
+        replacement.update(name="Casey Test", email="casey@example.org")
+        company.update(status="ready", contacts=[replacement])
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertEqual(company.get("followups_sent", []), [])
+        company["sent_on"] = days_ago(4)
+        self.assertEqual(build.followup_due(company)[0], 0)
+
+    def test_followup_due_on_days_four_and_ten_stops_on_reply(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(3))
+        self.assertIsNone(build.followup_due(company))
+
+        company["sent_on"] = days_ago(4)
+        self.assertEqual(build.followup_due(company)[0], 0)
+        self.assertTrue(build.apply_action(company, "FOLLOWUP"))
+        self.assertIsNone(build.followup_due(company))
+        company["sent_on"] = days_ago(10)
+        self.assertEqual(build.followup_due(company)[0], 1)
+        self.assertTrue(build.apply_action(company, "FOLLOWUP"))
+        self.assertFalse(build.apply_action(company, "FOLLOWUP"))
+        self.assertTrue(build.apply_action(company, "REPLIED"))
+        self.assertIsNone(build.followup_due(company))
+
+    def test_pending_followup_placeholders_are_held_out_but_past_drafts_are_not(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(10), followups=["TODO: draft text", "A new fixture idea."])
+        build.save(company)
+        queue = self.root / "today.md"
+        queue.write_text("previous queue\n", encoding="utf-8")
+        with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            build.main()
+        self.assertIn("placeholder text left in pending follow-up", out.getvalue())
+        self.assertNotIn("draft text", queue.read_text(encoding="utf-8"))
+        self.assertNotIn("previous queue", queue.read_text(encoding="utf-8"))
+        company["followups_sent"] = [days_ago(6)]
+        self.assertEqual(build.problems(company), [])
+        company["status"] = "replied"
+        company["followups"][1] = "TODO: second draft"
+        self.assertEqual(build.problems(company), [])
+
+    def test_human_response_and_bounce_can_be_recorded_with_bad_followup_drafts(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        for kind, status in (("REPLIED", "replied"), ("BOUNCED", "research")):
+            with self.subTest(kind=kind):
+                company = self.record("acme")
+                company.update(status="sent", sent_on=days_ago(4), followups=["TODO: draft text"])
+                build.save(company)
+                with (patch.object(sys, "argv", ["build.py", "mark", "acme", kind]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                self.assertEqual(build.load()[0]["status"], status)
+
+    def test_automatic_response_is_saved_when_another_followup_draft_is_invalid(self):
+        company, other = self.record("acme"), self.record("other")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4))
+        other.update(status="sent", sent_on=days_ago(4), followups=["TODO: draft text"])
+        build.save(company)
+        build.save(other)
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "AUTO_REPLIED"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("other.json: placeholder text left in pending follow-up", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "auto_replied")
+        self.assertNotIn("FOLLOWUP other", (self.root / "today.md").read_text(encoding="utf-8"))
+
+    def test_undo_of_reply_with_bad_followup_still_refreshes_other_queue_rows(self):
+        company, other = self.record("acme"), self.record("other")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(4), followups=["TODO: draft text"])
+        build.save(other)
+        self.assertTrue(build.apply_action(company, "REPLIED"))
+        queue = self.root / "today.md"
+        queue.write_text("stale queue\n", encoding="utf-8")
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "UNDO"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("acme.json: placeholder text left in pending follow-up", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "sent")
+        self.assertNotIn("FOLLOWUP acme", queue.read_text(encoding="utf-8"))
+        self.assertIn("- [ ] SENT other", queue.read_text(encoding="utf-8"))
+
+    def test_repeated_close_keeps_the_pre_closure_status_for_undo(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        self.assertTrue(build.apply_action(company, "CLOSE"))
+        reloaded = build.load()[0]
+        self.assertFalse(build.apply_action(reloaded, "CLOSE"))
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        self.assertEqual(build.load()[0]["status"], "ready")
+
+    def test_undo_mistaken_reply_preserves_original_send_and_followups(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company.update(status="sent", sent_on=days_ago(6), followups_sent=[days_ago(2)])
+        self.assertTrue(build.apply_action(company, "REPLIED"))
+        reloaded = build.load()[0]
+        self.assertTrue(build.apply_action(reloaded, "UNDO"))
+        self.assertEqual(reloaded["status"], "sent")
+        self.assertEqual(reloaded["sent_on"], days_ago(6))
+        self.assertEqual(reloaded["followups_sent"], [days_ago(2)])
+        self.assertNotIn("replied_on", reloaded)
+
+
+class SignalsTest(unittest.TestCase):
+    def test_extracts_each_recipient_from_a_multi_address_mailto(self):
+        body = '<a href="mailto:riley%2btag@example.org,casey@example.net?subject=Hello">Contact</a>'
+        with patch.object(signals, "get", return_value=body):
+            self.assertEqual(signals.page_emails("https://example.org"), [
+                "casey@example.net", "riley+tag@example.org",
+            ])
+
+    def test_mailto_plus_is_decoded_without_an_encoded_duplicate(self):
+        body = '<a href="mailto:riley%2btag@example.org">Contact us</a>'
+        with patch.object(signals, "get", return_value=body):
+            self.assertEqual(signals.page_emails("https://example.org"), ["riley+tag@example.org"])
+
+    def test_extracts_mailto_plain_and_cloudflare_hidden_addresses(self):
+        protected = "casey@example.net"
+        encoded = "42" + "".join(f"{ord(char) ^ 0x42:02x}" for char in protected)
+        body = f'<a href="mailto:riley%40example.org">mail</a> sam@example.com <a data-cfemail="{encoded}"></a>'
+        with patch.object(signals, "get", return_value=body):
+            self.assertEqual(signals.page_emails("https://example.org"), [
+                "casey@example.net", "riley@example.org", "sam@example.com",
+            ])
+
+    def test_blocks_linkedin_directly_and_on_redirect(self):
+        for url in ("https://uk.linkedin.com/path", "https://linkedin.com./p", "https://ｌinkedin.com/p",
+                    "https://%6cinkedin.com/p"):
+            with self.subTest(url=url), patch.object(signals.urllib.request, "build_opener") as opener:
+                with self.assertRaises(ValueError):
+                    signals.get(url)
+                opener.assert_not_called()
+                handler = signals.PublicRedirectHandler()
+                with self.assertRaises(ValueError):
+                    handler.redirect_request(None, None, 302, "Found", {}, url)
+
+    def test_blocks_non_public_ip_sources_and_redirects(self):
+        for host in ("127.0.0.1", "10.0.0.1", "169.254.1.1", "[::1]", "[::ffff:127.0.0.1]",
+                     "[fe80::1]", "localhost", "224.0.0.1"):
+            url = f"http://{host}/"
+            with self.subTest(host=host), patch.object(signals.urllib.request, "build_opener") as opener:
+                with self.assertRaises(ValueError):
+                    signals.get(url)
+                opener.assert_not_called()
+                with self.assertRaises(ValueError):
+                    signals.PublicRedirectHandler().redirect_request(None, None, 302, "Found", {}, url)
+
+    def test_http_and_https_connect_only_to_validated_dns_endpoints(self):
+        sock = signals.socket
+        public = (sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("8.8.8.8", 443))
+        private = (sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("192.168.1.1", 443))
+        for cls in (signals.PublicHTTPConnection, signals.PublicHTTPSConnection):
+            with self.subTest(connection=cls.__name__):
+                connect = cls("example.org")._create_connection
+                with (patch.object(sock, "getaddrinfo", return_value=[public, private]) as resolve,
+                      patch.object(sock, "socket") as new_socket):
+                    with self.assertRaisesRegex(ValueError, "non-public"):
+                        connect(("example.org", 443), 1)
+                    new_socket.assert_not_called()
+                    resolve.return_value = [public]
+                    actual = connect(("example.org", 443), 1)
+                    actual.connect.assert_called_once_with(public[4])
+
+    def test_supported_job_boards_use_posting_dates(self):
+        data = {
+            "greenhouse": {"jobs": [{"title": "Engineering Intern", "updated_at": "2025-09-04",
+                                     "absolute_url": "https://example.org/jobs/1"}]},
+            "lever": [{"text": "Engineering Intern", "createdAt": 1609459200000}],
+            "ashby": {"jobs": [{"title": "Engineering Intern", "publishedAt": "2025-09-04T00:00:00Z"}]},
+        }
+        for name, posted in (("greenhouse", ""), ("lever", "2021-01-01"), ("ashby", "2025-09-04")):
+            with self.subTest(name=name), patch.object(signals, "get", return_value=json.dumps(data[name])):
+                self.assertEqual(signals.roles(name, "example")[0]["posted"], posted)
+
+    def test_yc_reads_one_company_and_labels_relative_dates(self):
+        data = {"props": {"company": {"name": "Acme", "founders": [{"full_name": "Riley Test"}]},
+                          "jobPostings": [{"title": "Intern", "url": "/jobs/1", "createdAt": "2 days"}]}}
+        with patch.object(signals, "get", return_value=f'<div data-page="{html.escape(json.dumps(data))}">') as get:
+            result = signals.yc("acme")
+        get.assert_called_once_with("https://www.ycombinator.com/companies/acme/jobs")
+        self.assertEqual(result["founders"][0]["name"], "Riley Test")
+        self.assertEqual(result["jobs"][0]["posted"], days_ago(2))
+        self.assertTrue(result["jobs"][0]["posted_approx"])
+
+
+class VerifyTest(unittest.TestCase):
+    site = "https://example.org"
+    staff = site + "/team"
+
+    def test_dns_looks_for_mx_only_rejects_null_mx_and_caches(self):
+        answers = [
+            {"Status": 0, "Answer": [{"type": 15, "data": "10 mail.example.org."}]},
+            {"Status": 0, "Answer": [{"type": 15, "data": "0 ."}, {"type": 1, "data": "192.0.2.1"}]},
+            {"Status": 2},
+        ]
+        with patch.object(signals, "get", side_effect=[json.dumps(value) for value in answers]) as get:
+            cache = {}
+            self.assertIs(verify.has_mx("example.org", cache), True)
+            self.assertIs(verify.has_mx("example.org", cache), True)
+            self.assertIs(verify.has_mx("example.net", cache), False)
+            self.assertIsNone(verify.has_mx("example.com", cache))
+        self.assertEqual(get.call_count, 3)
+        for call in get.call_args_list:
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(call.args[0]).query)
+            self.assertEqual(query["type"], ["MX"])
+
+    def check(self, people, published=(), known=(), size=12, mx=True):
+        company = {"website": self.site, "contacts": people, "known_emails": known, "team_size": size}
+        with (patch.object(signals, "page_emails", return_value=published),
+              patch.object(verify, "has_mx", return_value=mx)):
+            verify.check(company, {})
+        return [(p["deliverability"], p["deliverability_source"]) for p in people]
+
+    def test_verified_requires_exact_publication_not_an_input_label_or_source_alone(self):
+        people = [
+            {"email": "riley@example.org", "email_source": self.staff},
+            {"email": "casey@example.org", "email_source": self.staff, "email_confidence": "verified"},
+        ]
+        self.assertEqual(self.check(people, published=["riley@example.org"]),
+                         [("verified", self.staff), ("invalid", "")])
+
+    def test_pattern_needs_distinct_published_address_and_guess_needs_mx(self):
+        guess = {"name": "Riley Test", "email": "riley.test@example.org", "email_confidence": "guess"}
+        known = [{"name": "Casey Test", "email": "casey.test@example.org", "email_source": self.staff}]
+        self.assertEqual(self.check([guess], known=known), [("guess", self.site)])
+        self.assertEqual(self.check([guess], known=known, published=["casey.test@example.org"]),
+                         [("likely", self.staff)])
+        self.assertEqual(self.check([guess], known=known, mx=None), [("invalid", self.site)])
+        self.assertEqual(guess["email"], "riley.test@example.org")
+
+    def test_shared_inbox_exception_and_bounce(self):
+        addresses = ["founders@example.org", "team@example.org", "riley@example.org"]
+        people = [{"email": email, "email_source": self.staff} for email in addresses]
+        people[2].update(bounced=True, deliverability_source=self.staff)
+        self.assertEqual(self.check(people, published=addresses),
+                         [("verified", self.staff), ("invalid", ""), ("invalid", self.staff)])
+        self.assertEqual(self.check(people[:1], published=addresses, size=20), [("invalid", "")])
+
+    def test_no_longer_eligible_primary_contact_moves_note_out_of_ready(self):
+        company = {"slug": "acme", "website": self.site, "status": "ready",
+                   "contacts": [{"email": "team@example.org", "email_source": self.staff}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            with (patch.object(build, "ROOT", Path(tmp) / ".internzero"),
+                  patch.object(build, "load", return_value=[company]),
+                  patch.object(build, "save") as save,
+                  patch.object(sys, "argv", ["verify.py"]), contextlib.redirect_stdout(io.StringIO())):
+                verify.main()
+            save.assert_called_once_with(company)
+        self.assertEqual(company["status"], "research")
