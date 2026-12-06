@@ -10,7 +10,9 @@ If the sibling `internzero` skill's `scripts/` directory can't be found, stop an
 Run Python commands from the sibling `internzero` skill directory in the same installation.
 
 Work only from a message the student pastes or reports. Do not open or monitor their mailbox.
-Classify before recording anything. Honor opt-outs permanently; for a bounce, use
+Classify before recording anything. Honor opt-outs permanently: run
+`python3 scripts/build.py block <sender-address>` (or the company name if they speak for the
+company), then `python3 scripts/build.py mark <slug> CLOSE`. For a bounce, use
 `founder-email` to invalidate the address before considering another contact.
 
 Classify what the person actually said. For a confirmed human response, pick exactly one

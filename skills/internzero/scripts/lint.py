@@ -68,6 +68,33 @@ LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)
 WORD = re.compile(r"[\w]+(?:'[\w]+)?")
+# GDPR covers professional outreach, so EU recipients get one line on where the address came from.
+EU_PLACES = (
+    "eu", "european union", "austria", "belgium", "bulgaria", "croatia", "cyprus", "czechia", "czech republic",
+    "denmark", "estonia", "finland", "france", "germany", "greece", "hungary", "ireland", "italy", "latvia",
+    "lithuania", "luxembourg", "malta", "netherlands", "poland", "portugal", "romania", "slovakia", "slovenia",
+    "spain", "sweden", "iceland", "liechtenstein", "norway", "amsterdam", "athens", "barcelona", "berlin",
+    "brussels", "bucharest", "budapest", "cologne", "copenhagen", "dublin", "eindhoven", "frankfurt",
+    "gothenburg", "hamburg", "helsinki", "lisbon", "lyon", "madrid", "milan", "munich", "oslo", "paris",
+    "porto", "prague", "riga", "rome", "rotterdam", "sofia", "stockholm", "tallinn", "vienna", "vilnius",
+    "warsaw", "zagreb",
+)
+EU_PLACE = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_PLACES)) + r")(?!\w)")
+SOURCE_LINE = re.compile(r"^(?:i )?(?:found|saw|got) your (?:email )?address (?:on|in|from|via|through|at) ")
+
+
+def eu_recipient(record):
+    """An explicit eu_recipient flag wins; otherwise look for an EU place in the HQ or contact location."""
+    flag = record.get("eu_recipient")
+    if isinstance(flag, bool):
+        return flag
+    contact = (record.get("contacts") or [{}])[0]
+    return any(EU_PLACE.search(normalized(value)) for value in (record.get("hq"), contact.get("location"))
+               if isinstance(value, str))
+
+
+def is_source_line(text):
+    return bool(SOURCE_LINE.match(normalized(text)))
 
 
 def normalized(text):
@@ -166,7 +193,7 @@ def similarity_runs(body, facts):
     parts = units(body, skip_greeting=False)
     intro_index, _ = confirmed_intro(parts, facts)
     for index, unit in enumerate(parts):
-        if index == intro_index:
+        if index == intro_index or is_source_line(unit):
             tokens.clear()
             continue
         for token in words(unit):
@@ -291,11 +318,13 @@ def problems(record, profile, companies=()):
     backed = company_details | facts
     unsupported_claim = ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
                          or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
-                                and not is_idea(piece)
+                                and not is_idea(piece) and not is_source_line(piece)
                                 and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,")
                                 for piece in pieces[1:]))
     if unsupported_claim:
         errors.append("claim without company or profile evidence")
+    if eu_recipient(record) and not any(is_source_line(piece) for piece in pieces[1:]):
+        errors.append("EU recipient needs one line on where the address came from")
     errors.extend(proof_problems(email, subject + "\n" + body, record.get("sources", []),
                                  check_claim=not unsupported_claim))
 
@@ -334,4 +363,8 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    if __package__:
+        from . import build as _build
+    else:
+        import build as _build
+    raise SystemExit(_build.run(main))

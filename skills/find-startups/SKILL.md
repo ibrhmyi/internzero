@@ -7,7 +7,8 @@ description: Use to "find startups with recent signals", "shortlist startup targ
 
 If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
 
-Read the student's local interests and availability and honor `feedback.md` and `do-not-contact.md`.
+Read the student's local interests and availability and honor `feedback.md` and `do-not-contact.md`;
+discovery already drops companies on the do-not-contact list.
 Do not target by work authorization. Run Python commands from the sibling `internzero` skill directory
 in the same installation, which bundles the engine. Start with `python3 scripts/discover.py --roles`.
 It shortlists five by default and caps research at ten.

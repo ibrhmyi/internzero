@@ -66,6 +66,7 @@ def main():
     have = {norm(c.get(key)) for c in build.load() for key in ("company", "slug")}
     feedback = build.workspace_path("feedback.md")
     fb = feedback.read_text(encoding="utf-8").lower() if feedback.exists() else ""
+    blocked = build.do_not_contact()
 
     try:
         companies = fetch()
@@ -85,6 +86,9 @@ def main():
         if batch_year(c.get("batch")) < since:
             continue
         if norm(c.get("name")) in have or (c.get("name") and c["name"].lower() in fb):
+            continue
+        if build.dnc_match({"company": c.get("name"), "slug": c.get("slug"), "website": c.get("website")},
+                           entries=blocked):
             continue
         text = " ".join([*(c.get("tags") or []), *(c.get("industries") or []), c.get("one_liner") or "",
                          c.get("long_description") or ""]).lower()
@@ -163,4 +167,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    build.run(main)

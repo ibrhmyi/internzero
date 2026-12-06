@@ -60,6 +60,23 @@ For similarity it rejects a shared ten-word run anywhere in the saved notes, or 
 four-word opener or three-word subject pattern (normalizing the company name) in the three preceding notes.
 Recency uses the ready timestamp, falling back to the record's modification time for older notes.
 
+## Do-not-contact, deletion and retention
+
+- `~/.internzero/do-not-contact.md` holds one entry per line: an address, a domain (`example.org`
+  or `@example.org`, which also covers subdomains), a company name or slug, or a person's name.
+  Lines starting with `#` are comments. `python3 scripts/build.py block <entry>` appends one.
+  Discovery skips listed companies; a listed company or first contact fails `--check` while the
+  record is in research, rewrite or ready; follow-ups stop; a bounce never suggests a listed backup.
+- `python3 scripts/build.py delete <slug>` removes one record. `python3 scripts/build.py delete --all --yes`
+  removes the whole workspace except the do-not-contact list.
+- Every `build.py` run and `mark` first purges records untouched for `retain_days` (default 180,
+  minimum 30). A purged record keeps its company, status and ledger events with the person
+  replaced by a one-way pseudonym and addresses removed, so the funnel stays the same. Contacts,
+  drafts, follow-ups and notes are gone. A `Connections.csv` older than the same limit is deleted.
+- A note to an EU recipient must include a line such as “I found your address on the Example team
+  page.” A record counts as EU when `hq` or the first contact's `location` names an EU or EEA
+  country or city; `eu_recipient: true|false` overrides that guess.
+
 ## Local ledger
 
 - `python3 scripts/ledger.py` summarizes all retained records as JSON; use `--card` to print an

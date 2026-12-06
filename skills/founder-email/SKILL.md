@@ -51,6 +51,9 @@ confidence and source URL. Use DNS MX only;
 do not probe mail servers or use address-checking vendors. For a reported bounce, record it with
 `python3 scripts/build.py mark <slug> BOUNCED` and offer the next distinct person. Don't reuse an
 `invalid` address. A draft for an EU recipient includes one short line saying where the address
-came from.
+came from, in the form “I found your address on the Example team page.” Name the page; don't
+add a URL. Lint treats a record as EU when its `hq` or the contact's `location` names an EU or
+EEA country or city; set `"eu_recipient": true` or `false` on the record when that guess is wrong.
+Skip anyone on the do-not-contact list; `python3 scripts/build.py block <entry>` adds to it.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

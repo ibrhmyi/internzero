@@ -13,5 +13,9 @@ the note; it does not deliver it. The student decides whether it is worth sendin
 - **No invented evidence.** A note should say what the student actually did, or clearly call
   it an idea. No fake reply threads, fabricated qualifications, or work passed off as the
   student's own without their review.
+- **No keeping your details forever.** Contact details and drafts are removed from the student's
+  machine after 180 days without activity, and the student can delete everything at any time.
+  If you ask not to be contacted, you go on a permanent local list that the tool checks before
+  every draft.
 - **No pressure to answer.** Any response stops follow-ups to that contact. An opt-out means no
   further contact. You don't need to explain why.

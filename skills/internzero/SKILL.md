@@ -57,4 +57,15 @@ not whole pages. Estimate input tokens as characters divided by four, tell the s
 and stop adding material at 12,000 estimated input tokens or ten companies per run, whichever comes
 first. Prefer fewer, better records.
 
+## The student's data
+
+- `python3 scripts/build.py block <address|domain|company|name>` adds a permanent do-not-contact
+  entry. Records it covers can't become READY, and their follow-ups stop.
+- `python3 scripts/build.py delete <slug>` removes one company. When the student asks to delete
+  everything, confirm first, then run `python3 scripts/build.py delete --all --yes`. It keeps
+  `do-not-contact.md` so nobody on it is contacted again.
+- Each build strips contacts, drafts and notes from records untouched for 180 days
+  (`retain_days` in `config.json`, at least 30), keeping only anonymous ledger outcomes.
+  It also removes a `Connections.csv` that old.
+
 Never send, reply or forward a message on the student's behalf. The student presses send.

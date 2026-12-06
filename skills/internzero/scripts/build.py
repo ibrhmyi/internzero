@@ -7,10 +7,15 @@
   python3 scripts/build.py review <slug> <yes|no|"leaning no">
   python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
+  python3 scripts/build.py block <address|domain|company|name>
+  python3 scripts/build.py delete <slug>
+  python3 scripts/build.py delete --all --yes
 
-Data and optional config.json live in ~/.internzero/, never in the checkout.
+Data and optional config.json live in ~/.internzero/, never in the checkout. Records untouched
+for retain_days (default 180) lose their contacts and drafts automatically; the ledger keeps
+anonymous outcome counts.
 """
-import csv, datetime as dt, hashlib, json, os, re, sys
+import csv, datetime as dt, hashlib, json, os, re, shutil, sys, urllib.parse
 from copy import deepcopy
 from pathlib import Path
 
@@ -26,12 +31,24 @@ REQUIRED = ("slug", "company", "website", "hq", "stage", "sources")
 FOLLOWUP_DAYS = (4, 10)
 
 
+class WorkspaceError(ValueError):
+    pass
+
+
 def workspace_path(relative):
     root = ROOT.parent.resolve() / ROOT.name
     path = (root / relative).resolve()
     if not path.is_relative_to(root) or any((p / ".git").exists() for p in (path, *path.parents)):
-        raise ValueError("internzero data must stay in ~/.internzero outside any Git workspace")
+        raise WorkspaceError("internzero data must stay in ~/.internzero outside any Git workspace")
     return path
+
+
+def run(main, *args):
+    """Run a script's main and report an unsafe workspace without a traceback."""
+    try:
+        return main(*args)
+    except WorkspaceError as error:
+        sys.exit(f"Stopped: {error}. Move it out of the Git repository and run this again.")
 
 
 def config():
@@ -137,6 +154,8 @@ def problems(c, *, companies=(), check_review=True):
             proof = c.get("followup_proof", {}).get(str(number), {})
             errs.extend(f"follow-up {number}: {error}"
                         for error in lint.proof_problems(proof, text, c.get("sources", [])))
+    if c.get("status") in ("research", "rewrite", "ready") and (who := dnc_match(c)):
+        errs.append(f"{who} is on the do-not-contact list; skip or delete this record")
     if c.get("status") == "ready":
         profile = workspace_path("profile.md")
         errs.extend(lint.problems(c, profile.read_text(encoding="utf-8") if profile.exists() else "", companies))
@@ -198,7 +217,7 @@ def apply_ticks(companies):
 
 def followup_due(c):
     days = FOLLOWUP_DAYS
-    if c.get("status") != "sent" or not c.get("sent_on"):
+    if c.get("status") != "sent" or not c.get("sent_on") or dnc_match(c):
         return None
     n = len(c.get("followups_sent", []))
     if n >= len(days):
@@ -419,9 +438,159 @@ def apply_action(c, kind, note="", *, companies=None, sent_date=None):
 def next_contact(c):
     contacts = c.get("contacts") or []
     bounced = {contact_address(p) for p in contacts if p.get("bounced") and contact_address(p)}
-    return next((p for p in contacts[1:] if not p.get("bounced")
+    entries = do_not_contact()
+    return next((p for p in contacts[1:] if not p.get("bounced") and not dnc_match(c, p, entries)
                  and p.get("deliverability") != "invalid" and p.get("name") != contacts[0].get("name")
                  and contact_address(p) not in bounced), None)
+
+
+# ---------- do-not-contact, deletion and retention ----------
+DNC_FILE = "do-not-contact.md"
+DNC_HEAD = ("# Do not contact\n# One entry per line: an address, a domain, a company or a person's name.\n"
+            "# internzero never drafts to anyone listed here. Entries are permanent.\n\n")
+RETAIN_DAYS = 180
+
+
+def dnc_key(text):
+    return " ".join((text or "").casefold().split())
+
+
+def do_not_contact():
+    path = workspace_path(DNC_FILE)
+    if not path.exists():
+        return set()
+    entries = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        entry = dnc_key(re.sub(r"^\s*[-*]\s+", "", line))
+        if entry and not entry.startswith("#"):
+            entries.add(entry)
+    return entries
+
+
+def add_do_not_contact(entry):
+    entry = " ".join(entry.split())
+    if not entry or entry.startswith("#"):
+        raise SystemExit("usage: build.py block <address|domain|company|name>")
+    path = workspace_path(DNC_FILE)
+    if dnc_key(entry) in do_not_contact():
+        return False
+    text = path.read_text(encoding="utf-8") if path.exists() else DNC_HEAD
+    workspace_write(path, text + ("" if text.endswith("\n") else "\n") + f"- {entry}\n")
+    return True
+
+
+def site_host(value):
+    value = (value or "").strip().lower()
+    if not value:
+        return ""
+    host = urllib.parse.urlsplit(value if "://" in value else "https://" + value).hostname or ""
+    return host.removeprefix("www.")
+
+
+def dnc_match(c, person=None, entries=None):
+    """Return "company" or "contact" when a do-not-contact entry covers this record, else None."""
+    entries = do_not_contact() if entries is None else entries
+    if not entries:
+        return None
+
+    def domain_hit(domain):
+        return bool(domain) and any(domain == e or domain.endswith("." + e)
+                                    for e in (entry.removeprefix("@") for entry in entries))
+
+    if ({dnc_key(c.get("company")), dnc_key(c.get("slug"))} & entries or domain_hit(site_host(c.get("website")))):
+        return "company"
+    people = [person] if person is not None else (c.get("contacts") or [])[:1]
+    for p in people:
+        address = contact_address(p)
+        if (address and address in entries) or dnc_key(p.get("name")) in entries - {""} \
+                or domain_hit(address.rpartition("@")[2]):
+            return "contact"
+    return None
+
+
+def delete_record(slug):
+    path = workspace_path(f"companies/{slug}.json")
+    if not path.is_file():
+        return False
+    path.unlink()
+    return True
+
+
+def delete_everything():
+    """Remove the whole workspace except the permanent do-not-contact list."""
+    root = workspace_path(".")
+    removed = []
+    if not root.exists():
+        return removed
+    for item in sorted(root.iterdir()):
+        if item.name == DNC_FILE:
+            continue
+        item = workspace_path(item)
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+        removed.append(item.name)
+    return removed
+
+
+def retain_days():
+    try:
+        days = int(config().get("retain_days", RETAIN_DAYS))
+    except (TypeError, ValueError):
+        days = RETAIN_DAYS
+    return max(30, days)
+
+
+def last_activity(c):
+    dates = [dt.date.fromtimestamp((c.get("_modified") or 0) / 1_000_000_000)]
+    values = [c.get(key) for key in ("sent_on", "replied_on", "ready_on")]
+    values += list(c.get("followups_sent") or []) + [e.get("date") for e in c.get("ledger_events") or []]
+    for value in values:
+        try:
+            dates.append(dt.date.fromisoformat(str(value)[:10]))
+        except ValueError:
+            pass
+    return max(dates)
+
+
+def pseudonym(slug, person):
+    return "person-" + hashlib.sha256(f"{slug}\0{person}".encode("utf-8")).hexdigest()[:12]
+
+
+def purged(c, today):
+    """Keep only what the ledger needs: no names, addresses, notes or follow-ups."""
+    history = deepcopy(c["ledger_events"]) if "ledger_events" in c else legacy_events(c)
+    for event in history:
+        if event.get("person"):
+            event["person"] = pseudonym(c.get("slug"), event["person"])
+        if "address" in event:
+            event["address"] = None
+    out = {key: c[key] for key in ("slug", "company", "website", "hq", "stage") if key in c}
+    out.update(sources=[c["website"]] if c.get("website") else [],
+               status="skipped" if c.get("status") == "skipped" else "closed",
+               ledger_events=history, purged_on=today.isoformat(), _path=c["_path"])
+    if (c.get("signal") or {}).get("type"):
+        out["signal"] = {"type": c["signal"]["type"]}
+    return out
+
+
+def purge_old(companies, today=None):
+    """Strip personal data from records untouched for retain_days; returns the purged slugs."""
+    today = today or dt.date.today()
+    cutoff = today - dt.timedelta(days=retain_days())
+    done = []
+    for index, c in enumerate(companies):
+        if c.get("purged_on") or last_activity(c) >= cutoff:
+            continue
+        companies[index] = purged(c, today)
+        save(companies[index])
+        done.append(c.get("slug") or c["_path"].stem)
+    export = workspace_path("Connections.csv")
+    if export.is_file() and dt.date.fromtimestamp(export.stat().st_mtime) < cutoff:
+        export.unlink()
+        done.append("Connections.csv")
+    return done
 
 
 # ---------- pipeline.csv + today.md ----------
@@ -549,6 +718,11 @@ def valid_records(companies, *, recheck_ready=False, persist=True):
     return valid
 
 
+def report_purge(slugs):
+    if slugs:
+        print(f"removed personal data untouched for {retain_days()} days: " + ", ".join(slugs))
+
+
 def main():
     if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
         print(__doc__.strip())
@@ -567,6 +741,7 @@ def main():
         return
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
+        report_purge(purge_old(companies))
         slug, kind = sys.argv[2], sys.argv[3].upper()
         c = next((company for company in companies if company.get("slug") == slug), None)
         if not c:
@@ -600,11 +775,34 @@ def main():
     if len(sys.argv) >= 2 and sys.argv[1] == "stats":
         print(json.dumps(stats(load()), indent=1))
         return
+    if sys.argv[1:2] == ["block"]:
+        entry = " ".join(sys.argv[2:])
+        print(f"added to do-not-contact: {entry}" if add_do_not_contact(entry) else f"already on do-not-contact: {entry}")
+        print("internzero won't draft to it again. Follow-ups to it stop.")
+        return
+    if sys.argv[1:2] == ["delete"]:
+        if sys.argv[2:] == ["--all", "--yes"]:
+            removed = delete_everything()
+            print("deleted: " + (", ".join(removed) if removed else "nothing to delete"))
+            if workspace_path(DNC_FILE).exists():
+                print(f"kept {DNC_FILE} so nobody on it is contacted again; delete it yourself if you want it gone")
+            return
+        if len(sys.argv) != 3 or sys.argv[2].startswith("-"):
+            sys.exit("usage: build.py delete <slug> | build.py delete --all --yes")
+        if not delete_record(sys.argv[2]):
+            sys.exit(f"no company {sys.argv[2]}")
+        print(f"deleted {sys.argv[2]}")
+        companies = load()
+        valid = valid_records(companies)
+        write_pipeline(valid)
+        write_today(companies, valid=valid)
+        return
     companies = load()
     if "--check" in sys.argv:
         if len(valid_records(companies, persist=False)) != len(companies):
             sys.exit(1)
         return
+    report_purge(purge_old(companies))
     recorded, pending = apply_ticks(companies)
     for d in recorded:
         print("recorded", d)
@@ -615,4 +813,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run(main)
