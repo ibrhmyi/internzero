@@ -24,9 +24,21 @@ Use only clipboard-ready text, a `mailto:` link, an `.eml` file or a Gmail draft
 offers a dedicated draft action and the student explicitly chooses it. Prefer text by default.
 Do not grant mailbox access. The student reviews the recipient and text.
 
-**Gate (next step):** When `scripts/lint.py` lands, require it to pass before marking a note
-ready. Until then save as research and label it an unchecked draft, not ready.
-**Founder review (next step):** The future gate runs a fresh-context pass as a busy founder
-and asks the student to rewrite the opening in their own words. Don't claim that pass ran.
+**Gate:** Save the draft with status `research` or `rewrite`. In `email`, keep the
+`subject`, the `body`, and `company_details` entries with the exact draft sentence as
+`text` and its supporting `url` (also in the record's `sources`). Confirm the supporting
+page actually backs the sentence. Match each student claim to a standalone confirmed fact in
+`profile.md`; don't add facts just to make the draft pass. Keep ideas separate from claims,
+for example, “I could add a local replay fixture.” For the ask, use a standalone question such as
+“Could we talk for 15 minutes this week?” Run `python3 scripts/lint.py <slug>` and fix the
+reported issues without inventing evidence.
+
+**Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read as
+a busy founder and say whether it would answer, what caught its attention, and what felt generic
+or unclear. Share that judgment with the student. If a fresh context isn't available, leave
+the draft unchecked; do not claim a review ran. Ask the student to rewrite the opening line
+in their own words. Keep their wording, confirm its source again, and rerun the same lint command
+on the revised note. Only after the review, the student's rewrite and a passing lint result,
+run `python3 scripts/build.py mark <slug> READY`. If any step is missing, keep it a private draft.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

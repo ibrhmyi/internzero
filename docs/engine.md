@@ -24,6 +24,10 @@ They use Python 3.10 or newer and no packages.
   `python3 scripts/build.py` writes `pipeline.csv` and `today.md` locally.
   `mark <slug> BOUNCED` invalidates a bounced primary address and suggests the next contact.
   `mark <slug> SENT` only records what the student already did; nothing is delivered.
+- `python3 scripts/lint.py <slug>` checks a draft without changing it, even in research or rewrite.
+  After a separate founder's-eye review and the student's opener rewrite, use
+  `python3 scripts/build.py mark <slug> READY` rather than editing the status by hand. The same
+  gate runs before a ready note enters the queue or a first contact is recorded.
 
 Keep company JSON files in `~/.internzero/companies/`. The optional `~/.internzero/config.json`
 can set `role_keywords`, discovery filters, and a `daily_limit` up to ten. Never make the
@@ -32,5 +36,12 @@ workspace a Git repo, copy it into a checkout, or commit or push student data.
 Open drafts with the company's product or work, never congratulations on funding. Use claims
 from `profile.md` and a sourced company detail. Use plain text, up to 90 words, at most one
 working link, and a single ask for a 15-minute call this week. Propose an idea unless the
-student has actually shipped and reviewed the work. The full note gate and launch ledger
-are separate from this port.
+student has actually shipped and reviewed the work. Use one unwrapped sentence per claim.
+Save the opening product detail and any other company claims in `email.company_details`
+as `{"text": "...", "url": "..."}` entries; the URL must also appear in `sources`. Put each
+confirmed student fact on its own line in `profile.md` (bullets are fine) and use the same
+wording in the note. The offline gate checks that evidence is present and matches the text;
+the student and agent still check that pages actually support the claims and artifact links work.
+For similarity it rejects a shared ten-word run anywhere in the saved notes, or a matching
+four-word opener or three-word subject pattern (normalizing the company name) in the three preceding notes.
+Recency uses the ready timestamp, falling back to the record's modification time for older notes.

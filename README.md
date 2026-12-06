@@ -1,8 +1,9 @@
 # internzero
 
 An agent skill for CS students looking for an internship at a startup that hasn't posted the role.
-The skill pack can guide research and drafting with the local engine. Drafts are not ready
-until the deterministic note gate and founder review land.
+The skill pack can guide research and drafting with the local engine. Before marking a note
+ready, run the deterministic note check, get a separate founder's-eye review, and rewrite
+the opening in your own words.
 
 From a local checkout, list the skill without installing it (Node.js 22.20 or newer):
 
