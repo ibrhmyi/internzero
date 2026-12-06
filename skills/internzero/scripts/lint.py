@@ -16,11 +16,24 @@ BANNED = (
     "hope this finds you", "i'm passionate", "i am passionate", "i came across", "pick your brain",
     "synergy", "rockstar", "ninja", "circle back", "touch base", "i'm reaching out", "i am reaching out",
     "dream company", "huge fan", "i'd love to connect", "deeply resonate", "at the intersection of",
-    "in today's fast-paced", "game-changer",
+    "in today's fast-paced", "game-changer", "i wanted to reach out", "just reaching out", "reaching out because",
+    "hope you're doing well", "hope you are doing well", "hope you're well", "hope all is well",
+    "i know you're busy", "sorry to bother", "quick question", "hard-working", "hardworking", "hardest-working",
+    "hard worker", "fast learner", "quick learner", "self-starter", "team player", "go-getter", "perfect fit",
+    "great fit", "ideal candidate", "10x", "add value", "big fan", "love what you're building",
+    "love what you are building", "excited to", "thrilled to", "delve", "world-class", "revolutionize",
 )
-FUNDING_OPENER = re.compile(r"\b(?:congrats|congratulations)\b.*\b(?:round|funding|raising|raise|series|seed)\b", re.I)
+CONGRATS = re.compile(r"\b(?:congrats|congratulations)\b", re.I)
+MONEY = r"[$€£]\s?\d[\d.,]*\s?(?:m|mm|b|bn|million|billion)\b|\b\d[\d.,]*\s?(?:million|billion)\b"
+FUNDING = re.compile(
+    r"\b(?:(?:funding|investment|seed|new|latest|recent) round|funding|funded|fundraise|fundraising|fundraised|raising|valuation|pre-seed|series [a-f]|"
+    r"seed (?:round|funding|stage|extension)|rais(?:e|ed|es) (?:a |an |their |your |its |new )?"
+    r"(?:round|seed|series|money|capital|funding))\b|" + MONEY, re.I)
+FAKE_THREAD = re.compile(r"^(?:re|fwd?|fw|aw|sv|wg|tr)\s*(?:\[\d+\])?\s*:", re.I)
 GREETING = re.compile(r"(?:hi|hello|hey) [^\n!?,:]+[,:!](?=\s|$)", re.I)
-ASK = re.compile(r"\b(?:could|can|would|will|may) (?:you|we|i)\b|^(?:please|let me know|do you|are you)\b", re.I)
+ASK = re.compile(r"\b(?:could|can|would|will|may) (?:you|we|i)\b|^(?:(?:also|and|so|then|or),? )?"
+                 r"(?:please|let me know|do you|are you|send|share|tell me|forward|introduce me|connect me|"
+                 r"reply|email me|call me|text me|feel free|happy to)\b", re.I)
 CALL_ASK = re.compile(
     r"(?:(?:could|can|would) we (?:have|do|schedule) a 15[- ]minute (?:call|chat)"
     r"|(?:could|can|would) we (?:talk|chat) for 15 minutes"
@@ -29,6 +42,13 @@ CALL_ASK = re.compile(
 )
 CONDITION = r"(?:if|unless|assuming|supposing|in case)"
 IDEA = re.compile(rf"^(?:{CONDITION}\b[^,;]+[,;] )?(?:i could |i would |i'd |one idea is to )")
+# An idea proposes work. These turn it into a claim that needs evidence: self-assessment,
+# figures about the company, or calling its product broken.
+IDEA_SELF = re.compile(r"^(?:[^,;]+[,;] )?(?:i could|i would|i'd|one idea is to) (?:\w+ )?"
+                       r"(?:be|become|bring|love|fit|thrive|excel|hit the ground)\b")
+IDEA_CLAIM = re.compile(r"%|\bpercent\b|[$€£]\s?\d|\b\d+(?:\.\d+)?x\b|"
+                        r"\b(?:broken|buggy|clunky|confusing|terrible|awful|outdated|poorly|sloppy|frustrating|"
+                        r"annoying|janky|unusable|loses|losing)\b")
 ADVERBS = r"(?:(?:also|already|ever|just|now|once|still|then|[a-z]+ly) )*"
 PARTICIPLE = (r"(?:been|built|contributed|created|developed|done|graduated|had|implemented|led|made|"
               r"maintained|managed|run|shipped|studied|worked|written)")
@@ -56,6 +76,13 @@ def normalized(text):
 
 def has_student_claim(text):
     return bool(STUDENT_CLAIM.search(CONDITIONAL_VERB.sub(" ", text)))
+
+
+def is_idea(text):
+    """A proposal for work the student could do, with no claim hidden in it."""
+    text = normalized(text)
+    return bool(IDEA.match(text)) and not has_student_claim(text) and not IDEA_SELF.match(text) \
+        and not IDEA_CLAIM.search(text)
 
 
 SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
@@ -236,10 +263,12 @@ def problems(record, profile, companies=()):
     opener = pieces[0] if pieces else ""
     if len(body.split()) > MAX_WORDS:
         errors.append(f"note exceeds {MAX_WORDS} words")
-    if re.match(r"^re\s*:", subject, re.I):
-        errors.append("fake Re: subject")
-    if FUNDING_OPENER.search(opener):
-        errors.append("funding congratulation opener")
+    if FAKE_THREAD.match(subject):
+        errors.append("fake reply or forward subject")
+    if CONGRATS.search(opener):
+        errors.append("funding congratulation opener" if FUNDING.search(opener) else "congratulation opener")
+    elif FUNDING.search(opener):
+        errors.append("funding opener")
     hits = sorted({phrase for text in (subject, body, *record.get("followups", []))
                    for phrase in BANNED if phrase in normalized(text)})
     if hits:
@@ -262,7 +291,7 @@ def problems(record, profile, companies=()):
     backed = company_details | facts
     unsupported_claim = ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
                          or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
-                                and not (IDEA.match(normalized(piece)) and not has_student_claim(normalized(piece)))
+                                and not is_idea(piece)
                                 and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,")
                                 for piece in pieces[1:]))
     if unsupported_claim:

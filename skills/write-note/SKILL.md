@@ -42,7 +42,8 @@ and `company_details` entries with the exact draft sentence as
 `text` and its supporting `url` (also in the record's `sources`). Confirm the supporting
 page actually backs the sentence. Match each student claim to a standalone confirmed fact in
 `profile.md`; don't add facts just to make the draft pass. Keep ideas separate from claims,
-for example, “I could add a local replay fixture.” For the ask, use a standalone question such as
+for example, “I could add a local replay fixture.” An idea can't carry figures about the company,
+criticism of its product or praise of the student; lint treats those as claims that need evidence. For the ask, use a standalone question such as
 “Could we talk for 15 minutes this week?” Use `proof` to record a working link before
 mentioning an artifact, including in a follow-up. Lint only reads the saved check.
 Run `python3 scripts/lint.py <slug>` and fix the
