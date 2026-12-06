@@ -5,6 +5,10 @@ description: Use to "plan a proof project", "pick a proof rung" or "review an ar
 
 # proof
 
+If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
+
+Run Python commands from the sibling `internzero` skill directory in the same installation.
+
 Read the company's product docs, changelog or official public repo. Pick one specific idea
 connected to a sourced detail and to something in the student's local proof bank. Keep it
 non-critical, respectful and owned by the student. Don't frame work as fixing a broken product.

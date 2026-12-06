@@ -5,6 +5,10 @@ description: Use to "coach a founder response", "turn a response into a referral
 
 # replies
 
+If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
+
+Run Python commands from the sibling `internzero` skill directory in the same installation.
+
 Work only from a message the student pastes or reports. Do not open or monitor their mailbox.
 Classify before recording anything. Honor opt-outs permanently; for a bounce, use
 `founder-email` to invalidate the address before considering another contact.

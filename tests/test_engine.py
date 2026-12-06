@@ -13,7 +13,7 @@ import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import build, discover, lint, signals, verify
+from skills.internzero.scripts import build, discover, lint, signals, verify
 
 
 def days_ago(days):
@@ -21,6 +21,14 @@ def days_ago(days):
 
 
 class WorkspaceTest(unittest.TestCase):
+    def test_discover_reports_failed_direct_connection_without_a_traceback(self):
+        with patch.object(signals, "get", side_effect=TimeoutError("network details")):
+            with self.assertRaises(SystemExit) as error:
+                self.discover()
+        self.assertEqual(str(error.exception), "Could not load the yc-oss startup list. "
+                         "Check your connection or retry from a network that allows direct HTTPS.")
+        self.assertTrue(error.exception.__suppress_context__)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -142,6 +150,74 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("opening needs a sourced company detail", build.problems(company))
         self.assertFalse(build.apply_action(company, "READY"))
 
+    def test_recheck_ready_returns_stale_notes_to_draft_and_refreshes_the_queue(self):
+        stale, valid, reported = (self.record(slug) for slug in ("stale", "valid", "reported"))
+        companies = [stale, valid, reported]
+        stale["_path"].parent.mkdir(parents=True)
+        old_intro = "I'm graduating in May 2028 and looking for a summer internship."
+        new_intro = "I'm graduating in May 2029 and looking for a fall internship."
+        for record in (stale, reported):
+            opener = record["email"]["company_details"][0]["text"]
+            record["email"]["body"] = f"{opener}\n{old_intro}\nCould we talk for 15 minutes this week?"
+        for record in companies:
+            build.save(record)
+        profile = self.root / "profile.md"
+        profile.write_text(f"- {old_intro}\n", encoding="utf-8")
+        build.write_today(companies)
+        queue = self.root / "today.md"
+        initial = queue.read_text(encoding="utf-8")
+        self.assertIn("- [ ] SENT stale", initial)
+        self.assertIn("- [ ] SENT reported", initial)
+        queue.write_text(initial.replace("[ ] SENT reported", "[x] SENT reported"), encoding="utf-8")
+        profile.write_text(f"- {new_intro}\n", encoding="utf-8")
+
+        with (patch.object(sys, "argv", ["build.py", "--recheck-ready"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+
+        self.assertIn("stale.json: returned to draft: claim without company or profile evidence", out.getvalue())
+        saved = {record["slug"]: record for record in build.load()}
+        self.assertEqual({slug: record["status"] for slug, record in saved.items()},
+                         {"stale": "rewrite", "valid": "ready", "reported": "sent"})
+        self.assertEqual(saved["stale"]["email"], stale["email"])
+        updated = queue.read_text(encoding="utf-8")
+        self.assertNotIn("SENT stale", updated)
+        self.assertIn("- [ ] SENT valid", updated)
+        with (self.root / "pipeline.csv").open(encoding="utf-8") as rows:
+            self.assertEqual({row["slug"]: row["status"] for row in csv.DictReader(rows)},
+                             {"stale": "rewrite", "valid": "ready", "reported": "sent"})
+
+    def test_reported_send_after_ready_recheck_records_delivery_and_schedules_followups(self):
+        company = self.record("acme", "Unconfirmed product claim. Could we talk for 15 minutes this week?")
+        company["_path"].parent.mkdir(parents=True)
+        build.save(company)
+        with (patch.object(sys, "argv", ["build.py", "--recheck-ready"]),
+              contextlib.redirect_stdout(io.StringIO())):
+            build.main()
+        company = build.load()[0]
+        self.assertEqual(company["status"], "rewrite")
+        self.assertIs(company["ready_before"], True)
+
+        with (patch.object(sys, "argv", ["build.py", "mark", "acme", "SENT"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+
+        self.assertIn("recorded: acme is now sent; follow-up 1 due", out.getvalue())
+        saved = build.load()[0]
+        self.assertEqual((saved["status"], saved["sent_on"]), ("sent", days_ago(0)))
+        self.assertFalse(build.apply_action(saved, "SENT"))
+        self.assertEqual([(event["kind"], event["date"], event["address"]) for event in saved["ledger_events"]],
+                         [("SENT", days_ago(0), "riley@example.org")])
+        saved["sent_on"] = days_ago(3)
+        self.assertIsNone(build.followup_due(saved))
+        saved["sent_on"] = days_ago(4)
+        self.assertEqual(build.followup_due(saved), (0, dt.date.today()))
+        self.assertTrue(build.apply_action(saved, "FOLLOWUP"))
+        saved["sent_on"] = days_ago(9)
+        self.assertIsNone(build.followup_due(saved))
+        saved["sent_on"] = days_ago(10)
+        self.assertEqual(build.followup_due(saved), (1, dt.date.today()))
+
     def test_build_reads_utf8_profile_under_non_utf8_locale(self):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
@@ -149,7 +225,7 @@ class WorkspaceTest(unittest.TestCase):
         build.save(company)
         (self.root / "profile.md").write_text("- I maintain a café parser.\n", encoding="utf-8")
         code = (
-            "import locale, sys; from pathlib import Path; from scripts import build; "
+            "import locale, sys; from pathlib import Path; from skills.internzero.scripts import build; "
             "assert locale.getpreferredencoding(False).lower().replace('-', '') != 'utf8'; "
             "build.ROOT = Path(sys.argv[1]); assert not build.problems(build.load()[0])"
         )

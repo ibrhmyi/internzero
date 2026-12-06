@@ -2,7 +2,8 @@
 
 The discovery, signals, verification and pipeline scripts are adapted from the MIT-licensed
 [jobhunter-plugin engine](https://github.com/ibrhmyi/jobhunter-plugin/tree/main/plugins/jobhunter/engine).
-They use Python 3.10 or newer and no packages.
+They use Python 3.10 or newer and no packages. Run the commands below from the installed
+`internzero` skill directory, or from `skills/internzero/` in a source checkout.
 
 - `python3 scripts/discover.py --roles` starts with the yc-oss mirror. It shortlists five by
   default, researches at most ten companies sequentially and prioritizes dated, relevant roles
@@ -28,7 +29,11 @@ They use Python 3.10 or newer and no packages.
   After a separate founder's-eye review and the student's opener rewrite, use
   `python3 scripts/build.py mark <slug> READY` rather than editing the status by hand. The same
   gate runs before a ready note enters the queue. If the student reports a send for a ready
-  note that now fails lint, the build records the send with a warning.
+  note that now fails lint or was returned to draft by a recheck, the build records the send
+  with a warning if the note still fails.
+  After updating the student's introduction, graduation date, or availability, run
+  `python3 scripts/build.py --recheck-ready` to return failing READY notes to draft and refresh
+  the local pipeline and queue.
 
 Keep company JSON files in `~/.internzero/companies/`. The optional `~/.internzero/config.json`
 can set `role_keywords`, discovery filters, and a `daily_limit` up to ten. Never make the

@@ -5,6 +5,10 @@ description: Use to "check a warm path", "read Connections.csv" or "draft a warm
 
 # warm-paths
 
+If the sibling `internzero` skill's `scripts/` directory can't be found, stop and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. Do not improvise without the scripts.
+
+Run Python commands from the sibling `internzero` skill directory in the same installation.
+
 Ask, "Who do you know there?" Use only the student's own LinkedIn export that they give you
 locally. Never log in, fetch a profile, or request the export on their behalf.
 

@@ -6,7 +6,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from scripts import build, signals, verify
+from skills.internzero.scripts import build, signals, verify
 
 
 CASES = Path(__file__).with_name("cases.json")

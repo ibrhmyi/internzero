@@ -2,7 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
-from scripts import lint
+from examples.persona.demo import company_record
+from skills.internzero.scripts import lint
 
 
 FIXTURES = Path(__file__).with_name("note-fixtures")
@@ -26,6 +27,21 @@ def evaluate(case):
 
 
 class NoteFixtures(unittest.TestCase):
+    def test_shipped_profile_backs_all_reviewed_persona_notes(self):
+        persona = FIXTURES.parent.parent / "examples/persona"
+        profile = (persona / "profile.md").read_text(encoding="utf-8")
+        items = json.loads((persona / "companies.json").read_text(encoding="utf-8"))
+        records = []
+        for number, item in enumerate(items, 1):
+            record = company_record(item)
+            subject, body = (persona / f"live/final-{number}.txt").read_text(encoding="utf-8").split("\n\n", 1)
+            record["email"].update(subject=subject.removeprefix("Subject: "), body=body)
+            record["email"]["company_details"][0]["text"] = body.split("\n\n", 1)[0]
+            records.append(record)
+        for record in records:
+            with self.subTest(company=record["company"]):
+                self.assertEqual(lint.problems(record, profile, records), [])
+
     def test_similarity_does_not_join_words_across_the_skipped_intro(self):
         intro = "I'm a CS student looking for a summer internship."
         left = "one two three four five six"
@@ -90,6 +106,18 @@ class NoteFixtures(unittest.TestCase):
         case = {"detail": detail, "subject": "A replay for parse failures", "body": body}
         self.assertEqual(evaluate({**case, "profile": f"- {intro}"}), [])
         self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
+
+    def test_replacing_confirmed_intro_invalidates_drafts_with_old_details(self):
+        detail = "Orbit saves failing queries as fixtures."
+        old_intro = "I'm graduating in May 2028 and looking for a summer internship."
+        new_intro = "I'm graduating in May 2029 and looking for a fall internship."
+        case = {"detail": detail, "subject": "Query fixtures",
+                "body": f"{detail}\n{old_intro}\nCould we talk for 15 minutes this week?"}
+        self.assertEqual(evaluate({**case, "profile": f"- {old_intro}"}), [])
+        self.assertEqual(evaluate({**case, "profile": f"- {new_intro}"}),
+                         ["claim without company or profile evidence"])
+        self.assertEqual(evaluate({**case, "profile": f"- {new_intro}",
+                                   "body": case["body"].replace(old_intro, new_intro)}), [])
 
     def test_abbreviated_school_name_stays_in_the_profile_intro(self):
         intro = "I'm at St. John's University, graduating in May 2028 and looking for a summer internship."

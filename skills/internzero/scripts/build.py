@@ -2,6 +2,7 @@
 """Build the local pipeline and record events reported by the student.
 
   python3 scripts/build.py --check
+  python3 scripts/build.py --recheck-ready
   python3 scripts/build.py
   python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
@@ -284,7 +285,8 @@ def apply_action(c, kind, note="", *, companies=None):
         save(c)
         return True
 
-    fields = ("status", "skip_reason", "rewrite_note", "ready_on", "sent_on", "followups_sent", "replied_on")
+    fields = ("status", "skip_reason", "rewrite_note", "ready_on", "ready_before", "sent_on",
+              "followups_sent", "replied_on")
     previous = {field: deepcopy(c.get(field)) for field in fields}
     today = dt.date.today().isoformat()
     note = (note or "").strip()[:500]
@@ -303,11 +305,12 @@ def apply_action(c, kind, note="", *, companies=None):
             print(f"✗ {c['slug']}: " + "; ".join(errors))
             return False
         c["status"], c["ready_on"] = "ready", dt.datetime.now(dt.timezone.utc).isoformat()
-    elif kind == "SENT" and c.get("status") == "ready":
-        errors = problems(c, companies=companies)
+    elif kind == "SENT" and (c.get("status") == "ready" or c.get("ready_before")):
+        errors = problems(dict(c, status="ready"), companies=companies)
         if errors:
             print(f"Warning: recording reported send for {c['slug']} despite: " + "; ".join(errors))
         c["status"], c["sent_on"] = "sent", today
+        c.pop("ready_before", None)
         c.pop("followups_sent", None)
         c.pop("replied_on", None)
     elif kind == "FOLLOWUP" and followup_due(c):
@@ -438,10 +441,16 @@ def stats(companies):
     return out
 
 
-def valid_records(companies):
+def valid_records(companies, *, recheck_ready=False):
     valid = []
     for c in companies:
         errors = problems(c, companies=companies)
+        if errors and recheck_ready and c.get("status") == "ready":
+            print(f"{c['_path'].name}: returned to draft: " + "; ".join(errors))
+            c["status"] = "rewrite"
+            c["ready_before"] = True
+            save(c)
+            errors = problems(c, companies=companies)
         if errors:
             print(f"✗ {c['_path'].name}: " + "; ".join(errors))
         else:
@@ -494,7 +503,7 @@ def main():
     for d in recorded:
         print("recorded", d)
     workspace_path(".").mkdir(parents=True, exist_ok=True)
-    valid = valid_records(companies)
+    valid = valid_records(companies, recheck_ready="--recheck-ready" in sys.argv)
     write_pipeline(valid)
     write_today(companies, valid=valid, pending=pending)
     print(f"{len(valid)} companies · today.md written")

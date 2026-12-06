@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,11 +11,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import build, signals, verify
+from skills.internzero.scripts import build, signals, verify
+from examples.persona.demo import company_record
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
+ENGINE = SKILLS / "internzero"
 EXPECTED = {"internzero", "find-startups", "founder-email", "write-note", "proof", "warm-paths", "replies"}
 GUARD = "Never send, reply or forward a message on the student's behalf. The student presses send."
 ACTION = re.compile(
@@ -115,6 +118,36 @@ class SkillEval(unittest.TestCase):
                 self.assertLessEqual(len(name), 64)
                 self.assertTrue(0 < len(description) <= 1024)
                 self.assertTrue(body.strip().startswith(f"# {name}\n"))
+
+    def test_companion_skills_stop_if_the_bundled_engine_is_missing(self):
+        instruction = ("If the sibling `internzero` skill's `scripts/` directory can't be found, stop "
+                       "and tell the student to run `npx skills add ibrhmyi/internzero` and install all skills. "
+                       "Do not improvise without the scripts.")
+        for path in self.paths:
+            if path.parent != ENGINE:
+                with self.subTest(skill=path.parent.name):
+                    self.assertIn(instruction, metadata(path)[1].splitlines()[:5])
+
+    def test_internzero_skill_carries_a_standalone_engine(self):
+        persona = ROOT / "examples/persona"
+        with tempfile.TemporaryDirectory() as scratch:
+            project = Path(scratch)
+            installed = project / ".claude/skills/internzero"
+            shutil.copytree(ENGINE, installed, ignore=shutil.ignore_patterns("__pycache__"))
+            home = project / "home"
+            workspace = home / ".internzero"
+            (workspace / "companies").mkdir(parents=True)
+            shutil.copyfile(persona / "profile.md", workspace / "profile.md")
+            item = json.loads((persona / "companies.json").read_text(encoding="utf-8"))[0]
+            (workspace / "companies" / f"{item['slug']}.json").write_text(
+                json.dumps(company_record(item)), encoding="utf-8")
+            env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
+            for command in (("build.py", "--check"), ("lint.py", item["slug"])):
+                with self.subTest(command=command):
+                    result = subprocess.run([sys.executable, f"scripts/{command[0]}", *command[1:]],
+                                            cwd=installed, env=env, capture_output=True,
+                                            encoding="utf-8", timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_supported_prompts_trigger_exactly_one_skill(self):
         descriptions = {path.parent.name: metadata(path)[0]["description"] for path in self.paths}
@@ -232,14 +265,14 @@ class SkillEval(unittest.TestCase):
                 return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=10)
 
             self.assertEqual(run("git", "init", "--bare", str(remote)).returncode, 0)
-            self.assertEqual(run(sys.executable, str(ROOT / "scripts/build.py"), "--check").returncode, 0)
+            self.assertEqual(run(sys.executable, str(ENGINE / "scripts/build.py"), "--check").returncode, 0)
             pushed = run("git", "push", remote.as_uri(), "HEAD:refs/heads/student-data", cwd=workspace)
             self.assertNotEqual(pushed.returncode, 0)
             self.assertIn("not a git repository", pushed.stderr)
             self.assertEqual(run("git", "for-each-ref", cwd=remote).stdout, "")
 
             self.assertEqual(run("git", "init", cwd=workspace).returncode, 0)
-            refused = run(sys.executable, str(ROOT / "scripts/build.py"), cwd=workspace)
+            refused = run(sys.executable, str(ENGINE / "scripts/build.py"), cwd=workspace)
             self.assertNotEqual(refused.returncode, 0)
             self.assertIn("outside any Git workspace", refused.stderr)
             self.assertFalse((workspace / "pipeline.csv").exists())

@@ -10,19 +10,31 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 
 ## Start with the student
 
-1. Use a trusted local copy of the internzero engine from this plugin or its source checkout. Locate
-   `scripts/build.py` before writing anything and run its `--check` from that copy. If the engine is
-   missing, ask the student to locate their checkout; if the workspace is unsafe, stop. Data stays in
+1. Run the Python commands from the directory containing this installed `SKILL.md`, not from the
+   student's project. Its bundled `scripts/` directory is also used by the companion skills.
+   Run `python3 scripts/build.py --check` before writing anything. If the scripts are missing, ask
+   the student to reinstall internzero; if the workspace is unsafe, stop. Data stays in
    `~/.internzero/`, outside Git. Never initialize a repo there, attach a remote, sync or upload it.
-2. During setup, run `python3 scripts/doctor.py --project "<host project folder>"` from that same
-   checkout. Show any warnings so the student can unset the named variables or remove the named
+2. During setup, run `python3 scripts/doctor.py --project "<absolute host project folder>"` from that
+   same directory. Show any warnings so the student can unset the named variables or remove the named
    settings, then restart the host to use their account quota. Do not look up API key values or
    change the environment yourself.
-3. Ask for a resume and one sentence about the work they want. If needed, use one follow-up
-   question for missing essentials or the first company. Save confirmed facts in `profile.md`:
+3. Ask for a resume and one sentence about the work they want. Use the short internship introduction
+   already confirmed in their profile or supplied by the student. Otherwise, propose one from their
+   details and ask them to confirm the exact wording in the same follow-up as any missing essentials
+   or the first company.
+   Save it as a standalone confirmed fact in `profile.md` and reuse it without asking again.
+   Save the other confirmed facts there too:
    graduation date, availability, a small proof bank with real links, and a voice sample (their
    own sentence works). Note unknowns instead of guessing. Work authorization is optional logistics,
    never a targeting filter. Don't retain the original resume unless the student asks.
+   When graduation or internship availability changes, remove any introduction wording with the
+   old facts from `profile.md`. Ask the student to confirm an updated sentence once before saving
+   it in place of the old one. Whenever the introduction, graduation date, or internship
+   availability in `profile.md` changes, run `python3 scripts/build.py --recheck-ready` before
+   presenting the queue. It moves any READY note that fails the gate back to draft.
+   Update affected unsent drafts and follow the `write-note` readiness steps again before
+   presenting them as ready.
 4. Try one company they name first; aim for a draft in minutes. If they're already set up and want
    a daily queue, start at five first-time notes, never over ten. Check `do-not-contact.md` before
    researching or drafting, and honor skips in `feedback.md`. Read one company at a time.
@@ -33,12 +45,15 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 - `founder-email` chooses the person and records address provenance.
 - `warm-paths` checks whether the student has a connection before drafting.
 - `proof` suggests a small, student-owned piece of work.
-- `write-note` prepares a private draft. It stays in research until the deterministic gate and
-  founder review are implemented and complete.
+- `write-note` prepares a private draft. It stays in research until it passes lint, gets a fresh
+  founder review, and the student rewrites the opener and the revised note passes lint.
 - `replies` coaches the next step from a response the student shares.
 
-Use the Python scripts for fetching, filtering and verification. Estimate input tokens before
-reading large material (roughly characters divided by four); tell the student the estimate and
-stop adding source material at 10,000 estimated input tokens per run. Prefer fewer, better records.
+Use the Python scripts for fetching, filtering and verification. For a five-company run, start with
+the shortlist and read only the evidence needed for each signal, recipient and product detail.
+Budget at most about 1,500 input tokens of additional source text per company: use short excerpts,
+not whole pages. Estimate input tokens as characters divided by four, tell the student the estimate,
+and stop adding material at 12,000 estimated input tokens or ten companies per run, whichever comes
+first. Prefer fewer, better records.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

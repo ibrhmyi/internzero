@@ -16,8 +16,8 @@ python3 -m evals.golden.run --batch 3
 ```
 
 The runner gets only a company slug and domain as inputs to contact selection. It reads
-live YC founder metadata via `scripts/signals.py`, extracts published candidates from the
-company homepage or YC profile, and checks the selected candidate with `scripts/verify.py`.
+live YC founder metadata via `skills/internzero/scripts/signals.py`, extracts published candidates from the
+company homepage or YC profile, and checks the selected candidate with `skills/internzero/scripts/verify.py`.
 A same-domain address must match one current founder's name; ambiguous matches are skipped.
 An address is never synthesized. The expected person and address are used only for scoring.
 The runner does not write to the student workspace, send messages, use LinkedIn, or probe
