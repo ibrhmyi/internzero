@@ -1,12 +1,42 @@
 ---
 name: internzero
-description: Use when a CS student wants to find an internship at a startup that hasn't posted the role.
+description: Use when a CS student wants to "find an internship", "find me 5 startups to email", "set up internzero" or "show today's startup queue". Coordinates setup and the next step.
 ---
 
 # internzero
 
-This skeleton does not research companies, collect student data or draft notes.
-Tell the student that the workflow isn't available yet.
+Coordinate the workflow; let each specialist do its own step. Read the companion SKILL.md files in this
+pack by name when they are not already loaded. Do not run the old hosted prototype.
 
-Never send, reply to or forward a message on the student's behalf.
-Never upload student data or automate LinkedIn.
+## Start with the student
+
+1. Use a trusted local copy of the internzero engine from this plugin or its source checkout. Locate
+   `scripts/build.py` before writing anything and run its `--check` from that copy. If the engine is
+   missing, ask the student to locate their checkout; if the workspace is unsafe, stop. Data stays in
+   `~/.internzero/`, outside Git. Never initialize a repo there, attach a remote, sync or upload it.
+2. Warn if `ANTHROPIC_API_KEY` is set: the host may charge the API account instead of using the
+   subscription. Check presence only; never print the key.
+3. Ask for a resume and one sentence about the work they want. If needed, use one follow-up
+   question for missing essentials or the first company. Save confirmed facts in `profile.md`:
+   graduation date, availability, a small proof bank with real links, and a voice sample (their
+   own sentence works). Note unknowns instead of guessing. Work authorization is optional logistics,
+   never a targeting filter. Don't retain the original resume unless the student asks.
+4. Try one company they name first; aim for a draft in minutes. If they're already set up and want
+   a daily queue, start at five first-time notes, never over ten. Check `do-not-contact.md` before
+   researching or drafting, and honor skips in `feedback.md`. Read one company at a time.
+
+## Route the next step
+
+- `find-startups` returns a short, dated shortlist or SKIP.
+- `founder-email` chooses the person and records address provenance.
+- `warm-paths` checks whether the student has a connection before drafting.
+- `proof` suggests a small, student-owned piece of work.
+- `write-note` prepares a private draft. It stays in research until the deterministic gate and
+  founder review are implemented and complete.
+- `replies` coaches the next step from a response the student shares.
+
+Use the Python scripts for fetching, filtering and verification. Estimate input tokens before
+reading large material (roughly characters divided by four); tell the student the estimate and
+stop adding source material at 10,000 estimated input tokens per run. Prefer fewer, better records.
+
+Never send, reply or forward a message on the student's behalf. The student presses send.
