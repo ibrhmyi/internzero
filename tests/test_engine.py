@@ -78,6 +78,40 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(result[0]["name"], "Company 3")
         self.assertTrue(all(not row["roles"] for row in result[1:]))
 
+    def test_discovery_keeps_board_intern_titles_without_keywords(self):
+        jobs = [{"title": title, "posted": days_ago(1), "url": f"https://example.org/jobs/{i}"}
+                for i, title in enumerate(("Data Science Intern", "Design Internship", "International Sales"))]
+        with (patch.object(discover, "fetch", return_value=self.companies(1)),
+              patch.object(signals, "yc", return_value=None),
+              patch.object(signals, "detect", return_value={"ats": "ashby", "token": "example"}),
+              patch.object(signals, "roles", return_value=jobs)):
+            company, = self.discover("--roles")
+        self.assertEqual([(r["title"], r["match"]) for r in company["roles"]],
+                         [("Data Science Intern", "exact"), ("Design Internship", "exact")])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX workspace permissions")
+    def test_workspace_outputs_use_owner_only_permissions(self):
+        company = self.record("acme")
+        old_umask = os.umask(0)
+        try:
+            build.save(company)
+            build.write_pipeline([company])
+            build.write_today([company])
+            build.note_feedback("Private feedback")
+            with patch.object(signals, "get", return_value="[]"):
+                discover.fetch()
+            with patch.object(sys, "argv", ["verify.py", "other"]), contextlib.redirect_stdout(io.StringIO()):
+                verify.main()
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
+        for path in self.root.rglob("*"):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700 if path.is_dir() else 0o600, path)
+        pipeline = self.root / "pipeline.csv"
+        pipeline.chmod(0o644)
+        build.write_pipeline([company])
+        self.assertEqual(pipeline.stat().st_mode & 0o777, 0o600)
+
     def test_git_workspace_and_symlink_escape_are_refused(self):
         self.root.mkdir()
         (self.root / ".git").mkdir()
@@ -94,12 +128,13 @@ class WorkspaceTest(unittest.TestCase):
         detail = f"{topic} flags cyclic imports in {topic} modules."
         if body is None:
             body = f"{detail} Could we talk for 15 minutes this week?"
+        email = {"subject": f"{topic} diagnostics", "body": body, "company_details": [{"text": detail, "url": site}]}
+        email["founder_review"] = build.review_record(email, "yes")
         return {
             "_path": self.root / "companies" / f"{slug}.json", "slug": slug, "company": slug,
             "website": site, "hq": "San Francisco", "stage": "Seed", "sources": [site],
             "signal": {"type": "role", "url": site, "posted": days_ago(1)}, "status": "ready",
-            "email": {"subject": f"{topic} diagnostics", "body": body,
-                      "company_details": [{"text": detail, "url": site}]},
+            "email": email,
             "contacts": [{"name": "Riley Test", "title": "CTO", "email": "riley@example.org",
                           "deliverability": "verified", "deliverability_source": site}],
         }
@@ -126,6 +161,7 @@ class WorkspaceTest(unittest.TestCase):
         company["_path"].parent.mkdir(parents=True)
         company["status"] = "research"
         company["email"]["body"] += " I graduate in May."
+        company["email"]["founder_review"] = build.review_record(company["email"], "yes")
         build.save(company)
         with patch.object(sys, "argv", ["lint.py", "acme"]), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(lint.main(), 1)
@@ -150,19 +186,118 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("opening needs a sourced company detail", build.problems(company))
         self.assertFalse(build.apply_action(company, "READY"))
 
+    def test_greeting_with_honorific_does_not_hide_funding_opener(self):
+        for separator in (" ", "\n\n"):
+            with self.subTest(separator=separator):
+                bad = self.record("acme", f"Hi Dr. Lee,{separator}Congrats on the seed round. I tried your compiler.")
+                self.assertIn("funding congratulation opener", build.problems(bad))
+                good = self.record("acme")
+                good["email"]["body"] = f"Hi Dr. Lee,{separator}" + good["email"]["body"]
+                good["email"]["founder_review"] = build.review_record(good["email"], "yes")
+                self.assertEqual(build.problems(good), [])
+
+    def test_only_a_yes_founder_review_allows_ready(self):
+        company = self.record("acme")
+        company["_path"].parent.mkdir(parents=True)
+        company["status"] = "research"
+        for verdict in (None, "no", "leaning no", "yes"):
+            with self.subTest(verdict=verdict):
+                company["email"]["founder_review"] = build.review_record(company["email"], verdict) if verdict else None
+                build.save(company)
+                with (patch.object(sys, "argv", ["lint.py", "acme"]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    self.assertEqual(lint.main(), 0)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(build.apply_action(company, "READY"), verdict == "yes")
+                if verdict != "yes":
+                    self.assertIn("READY requires a founder review verdict of yes", out.getvalue())
+                self.assertEqual(build.load()[0]["status"], "ready" if verdict == "yes" else "research")
+
+    def test_founder_approval_expires_when_subject_or_body_changes(self):
+        for field, suffix in (("subject", " replay"), ("body", "\nThanks.")):
+            with self.subTest(field=field):
+                company = self.record("acme")
+                company["_path"].parent.mkdir(parents=True, exist_ok=True)
+                company["status"] = "research"
+                del company["email"]["founder_review"]
+                build.save(company)
+                with (patch.object(sys, "argv", ["build.py", "review", "acme", "yes"]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                company = build.load()[0]
+                self.assertTrue(build.has_approved_review(company))
+                company["email"][field] += suffix
+                build.save(company)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertFalse(build.apply_action(company, "READY"))
+                self.assertIn("READY requires a founder review verdict of yes on the current text", out.getvalue())
+                self.assertEqual(build.load()[0]["status"], "research")
+                with (patch.object(sys, "argv", ["build.py", "review", "acme", "yes"]),
+                      contextlib.redirect_stdout(io.StringIO())):
+                    build.main()
+                self.assertTrue(build.apply_action(build.load()[0], "READY"))
+
+    def test_legacy_ready_without_review_is_kept_in_pipeline_as_draft(self):
+        company = self.record("legacy")
+        company["_path"].parent.mkdir(parents=True)
+        del company["email"]["founder_review"]
+        build.save(company)
+
+        with (patch.object(sys, "argv", ["build.py", "--check"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("would return to draft: READY requires a founder review verdict of yes", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "ready")
+
+        with (patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()) as out):
+            build.main()
+        self.assertIn("returned to draft: READY requires a founder review verdict of yes", out.getvalue())
+        saved = build.load()[0]
+        self.assertEqual((saved["status"], saved["ready_before"]), ("rewrite", True))
+        self.assertEqual(saved["email"], company["email"])
+        self.assertNotIn("SENT legacy", (self.root / "today.md").read_text(encoding="utf-8"))
+        with (self.root / "pipeline.csv").open(encoding="utf-8") as rows:
+            self.assertEqual([(row["slug"], row["status"]) for row in csv.DictReader(rows)], [("legacy", "rewrite")])
+
+    def test_stale_ready_approval_does_not_count_in_intro_history_in_either_order(self):
+        intro = "I'm a CS student looking for a summer internship."
+        stale, current = (self.record(slug) for slug in ("older", "newer"))
+        stale["_path"].parent.mkdir(parents=True)
+        (self.root / "profile.md").write_text(f"- {intro}\n", encoding="utf-8")
+        for record, date in ((stale, "2026-08-01"), (current, "2026-08-02")):
+            email = record["email"]
+            opener = email["company_details"][0]["text"]
+            email["body"] = f"{opener}\n{intro}\nCould we talk for 15 minutes this week?"
+            email["founder_review"] = build.review_record(email, "yes")
+            record["ready_on"] = date
+        stale["email"]["subject"] += " replay"
+        for persist in (False, True):
+            for order in (("older", "newer"), ("newer", "older")):
+                with (self.subTest(persist=persist, order=order), contextlib.redirect_stdout(io.StringIO())):
+                    for record in (stale, current):
+                        build.save(record)
+                    records = {record["slug"]: record for record in build.load()}
+                    valid = build.valid_records([records[slug] for slug in order], persist=persist)
+                    self.assertEqual({record["slug"]: record["status"] for record in valid},
+                                     {"older": "rewrite", "newer": "ready"})
+                    saved = {record["slug"]: record["status"] for record in build.load()}
+                    self.assertEqual(saved, {"older": "rewrite" if persist else "ready", "newer": "ready"})
+
     def test_recheck_ready_returns_stale_notes_to_draft_and_refreshes_the_queue(self):
         stale, valid, reported = (self.record(slug) for slug in ("stale", "valid", "reported"))
         companies = [stale, valid, reported]
         stale["_path"].parent.mkdir(parents=True)
         old_intro = "I'm graduating in May 2028 and looking for a summer internship."
+        reported_intro = "I hope to intern this summer before graduating in May 2028."
         new_intro = "I'm graduating in May 2029 and looking for a fall internship."
-        for record in (stale, reported):
+        for record, intro in ((stale, old_intro), (reported, reported_intro)):
             opener = record["email"]["company_details"][0]["text"]
-            record["email"]["body"] = f"{opener}\n{old_intro}\nCould we talk for 15 minutes this week?"
+            record["email"]["body"] = f"{opener}\n{intro}\nCould we talk for 15 minutes this week?"
+            record["email"]["founder_review"] = build.review_record(record["email"], "yes")
         for record in companies:
             build.save(record)
         profile = self.root / "profile.md"
-        profile.write_text(f"- {old_intro}\n", encoding="utf-8")
+        profile.write_text(f"- {old_intro}\n- {reported_intro}\n", encoding="utf-8")
         build.write_today(companies)
         queue = self.root / "today.md"
         initial = queue.read_text(encoding="utf-8")
@@ -222,6 +357,7 @@ class WorkspaceTest(unittest.TestCase):
         company = self.record("acme")
         company["_path"].parent.mkdir(parents=True)
         company["email"]["body"] += " I maintain a café parser."
+        company["email"]["founder_review"] = build.review_record(company["email"], "yes")
         build.save(company)
         (self.root / "profile.md").write_text("- I maintain a café parser.\n", encoding="utf-8")
         code = (
@@ -257,12 +393,26 @@ class WorkspaceTest(unittest.TestCase):
         recent.update(status="sent", ready_on="2025-01-01")
         company["status"] = "research"
         company["email"]["subject"] = recent["email"]["subject"]
+        company["email"]["founder_review"] = build.review_record(company["email"], "yes")
         build.save(company)
         build.save(recent)
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertFalse(build.apply_action(company, "READY"))
         self.assertIn("note too similar to another note", out.getvalue())
         self.assertEqual(build.load()[0]["status"], "research")
+
+    def test_pipeline_exports_formula_prefixes_as_text(self):
+        company = self.record("acme")
+        company.update(company="=1+1", stage="+Stage", hq="-Location")
+        company["contacts"][0].update(name="@Name", title="\tTitle", email="\rAddress")
+        build.write_pipeline([company])
+        with (self.root / "pipeline.csv").open(encoding="utf-8", newline="") as file:
+            row = next(csv.DictReader(file))
+        for key, value in {"company": "=1+1", "stage": "+Stage", "hq": "-Location",
+                           "contact": "@Name", "title": "\tTitle", "email": "\rAddress"}.items():
+            self.assertEqual(row[key], "'" + value)
+        self.assertEqual(row["website"], "https://example.org")
+        self.assertEqual(row["followups_sent"], "0")
 
     def test_queue_orders_signals_caps_ready_notes_and_keeps_outputs_local(self):
         records = [self.record(f"company-{i}") for i in range(12)]
@@ -306,6 +456,55 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(company["status"], "research")
         self.assertEqual(build.load()[0]["contacts"][0]["deliverability"], "invalid")
         self.assertEqual(build.next_contact(company)["name"], "Casey Test")
+
+    def test_next_contact_skips_addresses_matching_any_bounced_contact(self):
+        company = self.record("acme")
+        company["contacts"] += [
+            {"name": "Another Founder", "email": " RILEY@EXAMPLE.ORG ", "deliverability": "verified"},
+            {"name": "Former Contact", "email": "former@example.org", "bounced": True},
+            {"name": "Another Alias", "email": "Former@example.org", "deliverability": "verified"},
+            {"name": "Casey Test", "email": "casey@example.org", "deliverability": "verified"},
+        ]
+        self.assertTrue(build.apply_action(company, "SENT"))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        self.assertEqual(build.next_contact(build.load()[0])["name"], "Casey Test")
+
+    def test_mark_ready_and_rebuild_agree_on_replacement_intro_after_bounce(self):
+        company, recent = (self.record(slug) for slug in ("acme", "recent"))
+        company["_path"].parent.mkdir(parents=True)
+        intro = "I'm a CS student looking for a summer internship."
+        alternate = "I study CS and hope to intern this summer."
+        (self.root / "profile.md").write_text(f"- {intro}\n- {alternate}\n", encoding="utf-8")
+        company.update(status="sent", ready_on=days_ago(4), sent_on=days_ago(3))
+        self.assertTrue(build.apply_action(company, "BOUNCED"))
+        company["contacts"][0].update(name="Casey Test", email="casey@example.org", deliverability="verified",
+                                      bounced=False)
+        recent.update(status="sent", ready_on=days_ago(2), sent_on=days_ago(1))
+        for record in (company, recent):
+            email = record["email"]
+            opener = email["company_details"][0]["text"]
+            email["body"] = f"{opener}\n{intro}\nCould we talk for 15 minutes this week?"
+            email["founder_review"] = build.review_record(email, "yes")
+            build.save(record)
+
+        argv = ["build.py", "mark", "acme", "READY"]
+        queue = self.root / "today.md"
+        with (patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out,
+              self.assertRaises(SystemExit) as failure):
+            build.main()
+        self.assertEqual(failure.exception.code, 1)
+        self.assertIn("note too similar to another note", out.getvalue())
+        self.assertEqual(build.load()[0]["status"], "research")
+        self.assertNotIn("- [ ] SENT acme", queue.read_text(encoding="utf-8"))
+
+        email = company["email"]
+        email["body"] = email["body"].replace(intro, alternate)
+        email["founder_review"] = build.review_record(email, "yes")
+        build.save(company)
+        for args in (argv, ["build.py"]):
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
+                build.main()
+            self.assertIn("- [ ] SENT acme", queue.read_text(encoding="utf-8"))
 
     def test_undo_bounce_preserves_new_backup_verification(self):
         company = self.record("acme")
@@ -351,6 +550,21 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual({c["slug"]: c["status"] for c in build.load()}, {"checked": "sent", "other": "skipped"})
         self.assertNotIn("- [x] SENT checked", (self.root / "today.md").read_text(encoding="utf-8"))
 
+    def test_checked_send_uses_queue_date_or_falls_back_to_import_date(self):
+        sent_date = dt.date.today() - dt.timedelta(days=5)
+        for heading, expected in ((f"# internzero: {sent_date:%A %d %B %Y}", sent_date.isoformat()),
+                                  ("# internzero: unknown", days_ago(0)),
+                                  ("", days_ago(0))):
+            with self.subTest(heading=heading):
+                company = self.record("acme")
+                build.save(company)
+                (self.root / "today.md").write_text(f"{heading}\n- [x] SENT acme\n", encoding="utf-8")
+                with patch.object(sys, "argv", ["build.py"]), contextlib.redirect_stdout(io.StringIO()):
+                    build.main()
+                saved = build.load()[0]
+                self.assertEqual(saved["sent_on"], expected)
+                self.assertEqual(saved["ledger_events"][0]["date"], expected)
+
     def test_checked_line_in_a_draft_is_not_recorded_as_an_action(self):
         acme = self.record("acme")
         other = self.record("other")
@@ -366,6 +580,54 @@ class WorkspaceTest(unittest.TestCase):
             build.main()
         self.assertEqual({c["slug"]: c["status"] for c in build.load()},
                          {"acme": "ready", "other": "sent", "sent": "sent"})
+
+    def test_unfiltered_verify_names_skipped_records_and_accepts_explicit_slugs(self):
+        records = [{"slug": f"company-{i:02d}"} for i in range(12)]
+        with (patch.object(build, "load", return_value=records),
+              patch.object(verify, "check", return_value=False) as check):
+            with (patch.object(sys, "argv", ["verify.py"]), contextlib.redirect_stdout(io.StringIO()) as out):
+                verify.main()
+            self.assertEqual([call.args[0] for call in check.call_args_list], records[:10])
+            self.assertIn("checks at most 10): company-10, company-11", out.getvalue())
+            self.assertIn("python3 scripts/verify.py company-10 company-11", out.getvalue())
+            check.reset_mock()
+            with (patch.object(sys, "argv", ["verify.py", *(c["slug"] for c in records[10:])]),
+                  contextlib.redirect_stdout(io.StringIO())):
+                verify.main()
+            self.assertEqual([call.args[0] for call in check.call_args_list], records[10:])
+
+    def test_verify_suggests_at_most_ten_skipped_slugs_per_command(self):
+        records = [{"slug": f"company-{i:02d}"} for i in range(21)]
+        slugs = [c["slug"] for c in records]
+        for args in ([], slugs):
+            with (patch.object(build, "load", return_value=records),
+                  patch.object(verify, "check", return_value=False) as check,
+                  patch.object(sys, "argv", ["verify.py", *args]),
+                  contextlib.redirect_stdout(io.StringIO()) as out):
+                verify.main()
+            self.assertEqual(check.call_count, 10)
+            lines = out.getvalue().splitlines()
+            self.assertIn("company-20", lines[0])
+            self.assertEqual(lines[1].split(": ", 1)[1].split(),
+                             ["python3", "scripts/verify.py", *slugs[10:20]])
+
+    def test_queue_withholds_followup_to_contact_verify_marked_invalid(self):
+        company, other = (self.record(slug) for slug in ("acme", "other"))
+        company.update(status="sent", sent_on=days_ago(4), followups=["Private follow-up draft."])
+        other.update(status="sent", sent_on=days_ago(4))
+        company["contacts"].append({"name": "Casey Test", "email": "casey@example.org",
+                                    "email_source": "https://example.org"})
+        with patch.object(signals, "page_emails", return_value=["casey@example.org"]), \
+                patch.object(verify, "has_mx", return_value=True):
+            self.assertTrue(verify.check(company, {}))
+        self.assertEqual(company["contacts"][0]["deliverability"], "invalid")
+        build.write_today([company, other])
+        output = (self.root / "today.md").read_text(encoding="utf-8")
+        self.assertIn("1 follow-ups due", output)
+        self.assertIn("- [ ] FOLLOWUP other", output)
+        self.assertNotIn("FOLLOWUP acme", output)
+        self.assertNotIn("Private follow-up draft.", output)
+        self.assertIn("Review next contact: Casey Test.", output)
 
     def test_checked_followup_and_explicit_mark_record_only_one_event(self):
         company = self.record("acme")
@@ -652,6 +914,12 @@ class SignalsTest(unittest.TestCase):
                 "casey@example.net", "riley+tag@example.org",
             ])
 
+    def test_plain_text_addresses_keep_internal_apostrophes(self):
+        page = "<p>Contact 'riley.o'neil@example.org' or casey.o&#39;neil@example.net.</p>"
+        with patch.object(signals, "get", return_value=page):
+            self.assertEqual(signals.page_emails("https://example.org"),
+                             ["casey.o'neil@example.net", "riley.o'neil@example.org"])
+
     def test_mailto_plus_is_decoded_without_an_encoded_duplicate(self):
         body = '<a href="mailto:riley%2btag@example.org">Contact us</a>'
         with patch.object(signals, "get", return_value=body):
@@ -665,6 +933,29 @@ class SignalsTest(unittest.TestCase):
             self.assertEqual(signals.page_emails("https://example.org"), [
                 "casey@example.net", "riley@example.org", "sam@example.com",
             ])
+
+    def test_get_bounds_response_reads_and_rejects_oversized_bodies(self):
+        with patch.object(signals, "MAX_RESPONSE_BYTES", 8):
+            for data in (b"12345678", b"123456789" * 3):
+                with self.subTest(length=len(data)), patch.object(signals, "open_public") as request:
+                    response = request.return_value.__enter__.return_value
+                    response.read.side_effect = io.BytesIO(data).read
+                    if len(data) <= 8:
+                        self.assertEqual(signals.get("https://example.org"), "12345678")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "download limit"):
+                            signals.get("https://example.org")
+                    response.read.assert_called_once_with(9)
+                    request.return_value.__exit__.assert_called_once()
+        handler = signals.PublicRedirectHandler()
+        sock = unittest.mock.Mock()
+        sock.makefile.return_value = io.BytesIO(b"HTTP/1.1 302 Found\r\nContent-Length: 4\r\n\r\nbody")
+        response = signals.http.client.HTTPResponse(sock)
+        response.begin()
+        request = signals.urllib.request.Request("https://example.org")
+        handler.redirect_request(request, response, 302, "Found", {}, "https://example.org/next")
+        self.assertTrue(response.closed)
+        self.assertEqual(response.read(), b"")
 
     def test_blocks_linkedin_directly_and_on_redirect(self):
         for url in ("https://uk.linkedin.com/path", "https://linkedin.com./p", "https://ｌinkedin.com/p",

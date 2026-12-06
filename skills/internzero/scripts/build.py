@@ -4,12 +4,13 @@
   python3 scripts/build.py --check
   python3 scripts/build.py --recheck-ready
   python3 scripts/build.py
+  python3 scripts/build.py review <slug> <yes|no|"leaning no">
   python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
 """
-import csv, datetime as dt, json, re, sys
+import csv, datetime as dt, hashlib, json, os, re, sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -38,6 +39,40 @@ def config():
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def workspace_mkdir(relative):
+    path = workspace_path(relative)
+    root = workspace_path(".")
+    directories = (path, *path.parents)
+    for directory in reversed(directories[:directories.index(root) + 1]):
+        directory.mkdir(mode=0o700, exist_ok=True)
+        directory.chmod(0o700)
+
+
+def workspace_open(relative, *, newline=None):
+    path = workspace_path(relative)
+    workspace_mkdir(path.parent)
+
+    def private_open(name, flags):
+        fd = os.open(name, flags & ~os.O_TRUNC, 0o600)
+        try:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            else:
+                os.chmod(name, 0o600)
+            os.ftruncate(fd, 0)
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd
+
+    return open(path, "w", encoding="utf-8", newline=newline, opener=private_open)
+
+
+def workspace_write(relative, text):
+    with workspace_open(relative) as file:
+        file.write(text)
+
+
 def load():
     out = []
     for p in sorted(workspace_path("companies").glob("*.json")):
@@ -50,9 +85,8 @@ def load():
 
 
 def save(c):
-    path = workspace_path(c["_path"])
-    path.write_text(json.dumps({k: v for k, v in c.items() if k not in ("_path", "_modified")},
-                               indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    workspace_write(c["_path"], json.dumps({k: v for k, v in c.items() if k not in ("_path", "_modified")},
+                                           indent=2, ensure_ascii=False) + "\n")
 
 
 SIGNAL_RANK = {"role": 0, "launch": 1, "funding": 2}
@@ -74,7 +108,18 @@ def queue_order(c):
     return (0 if followup_due(c) else 1, *signal_rank(c.get("signal") or {}), c.get("company", ""))
 
 
-def problems(c, *, companies=()):
+def review_record(email, verdict):
+    text = json.dumps([email.get("subject"), email.get("body")], ensure_ascii=False)
+    return {"verdict": verdict, "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
+def has_approved_review(c):
+    email = c.get("email") or {}
+    review = email.get("founder_review")
+    return isinstance(review, dict) and review == review_record(email, "yes")
+
+
+def problems(c, *, companies=(), check_review=True):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
@@ -83,7 +128,7 @@ def problems(c, *, companies=()):
         ignored.update(("email", "followups"))
     if PLACEHOLDER.search(json.dumps({k: v for k, v in c.items() if k not in ignored})):
         errs.append("placeholder text left in")
-    if c.get("status") == "sent":
+    if c.get("status") == "sent" and not invalid_primary(c):
         first_pending = len(c.get("followups_sent", []))
         pending = c.get("followups", [])[first_pending:len(FOLLOWUP_DAYS)]
         if any(PLACEHOLDER.search(text) for text in pending):
@@ -95,6 +140,8 @@ def problems(c, *, companies=()):
     if c.get("status") == "ready":
         profile = workspace_path("profile.md")
         errs.extend(lint.problems(c, profile.read_text(encoding="utf-8") if profile.exists() else "", companies))
+        if check_review and not has_approved_review(c):
+            errs.append("READY requires a founder review verdict of yes on the current text")
         contact = (c.get("contacts") or [{}])[0]
         if (not contact.get("email") or contact.get("deliverability") not in ("verified", "likely", "guess")
                 or not public_url(contact.get("deliverability_source", ""))):
@@ -113,7 +160,14 @@ def apply_ticks(companies):
     by_slug = {c["slug"]: c for c in companies if c.get("slug")}
     ticks = {}
     fence = 0
-    for raw_line in f.read_text(encoding="utf-8").splitlines():
+    lines = f.read_text(encoding="utf-8").splitlines()
+    queue_date = None
+    if lines and lines[0].startswith("# internzero: "):
+        try:
+            queue_date = dt.datetime.strptime(lines[0], "# internzero: %A %d %B %Y").date()
+        except ValueError:
+            pass
+    for raw_line in lines:
         line = raw_line.strip()
         backticks = re.match(r"`{3,}", line)
         if backticks:
@@ -136,7 +190,8 @@ def apply_ticks(companies):
     for (kind, slug), line in ticks.items():
         if slug not in by_slug:
             pending.append(line)
-        elif apply_action(by_slug[slug], kind, companies=companies):
+        elif apply_action(by_slug[slug], kind, companies=companies,
+                          sent_date=queue_date if kind == "SENT" else None):
             done.append(f"{kind} {slug}")
     return done, pending
 
@@ -156,7 +211,7 @@ def note_feedback(line):
     path = workspace_path("feedback.md")
     head = "# What I've told internzero\n\nEvery run reads this. Edit freely.\n\n"
     text = path.read_text(encoding="utf-8") if path.exists() else head
-    path.write_text(text + f"- {dt.date.today().isoformat()}: {line}\n", encoding="utf-8")
+    workspace_write(path, text + f"- {dt.date.today().isoformat()}: {line}\n")
 
 
 def legacy_events(c):
@@ -180,8 +235,16 @@ TEAM_INBOXES = {"contact", "hello", "hi", "info", "team", "support", "jobs", "ca
                 "founder", "founders", "press", "sales"}
 
 
+def contact_address(person):
+    return (person.get("email") or "").strip().lower()
+
+
 def primary_address(c):
-    return ((c.get("contacts") or [{}])[0].get("email") or "").strip().lower()
+    return contact_address((c.get("contacts") or [{}])[0])
+
+
+def invalid_primary(c):
+    return (c.get("contacts") or [{}])[0].get("deliverability") == "invalid"
 
 
 def is_team_address(address):
@@ -241,7 +304,7 @@ def undo_legacy_reply(c):
     c["status"] = status
 
 
-def apply_action(c, kind, note="", *, companies=None):
+def apply_action(c, kind, note="", *, companies=None, sent_date=None):
     """Record an action the student already took; never deliver a note."""
     if companies is None and kind in ("READY", "SENT", "UNDO"):
         companies = load()
@@ -288,7 +351,7 @@ def apply_action(c, kind, note="", *, companies=None):
     fields = ("status", "skip_reason", "rewrite_note", "ready_on", "ready_before", "sent_on",
               "followups_sent", "replied_on")
     previous = {field: deepcopy(c.get(field)) for field in fields}
-    today = dt.date.today().isoformat()
+    today = (sent_date if kind == "SENT" and sent_date is not None else dt.date.today()).isoformat()
     note = (note or "").strip()[:500]
     company = c.get("company") or c.get("slug")
     history = c["ledger_events"] if "ledger_events" in c else legacy_events(c)
@@ -300,11 +363,12 @@ def apply_action(c, kind, note="", *, companies=None):
         c["status"], c["rewrite_note"] = "rewrite", note
         note_feedback(f"Asked to rewrite {company}" + (f": {note}" if note else ""))
     elif kind == "READY" and c.get("status") in ("research", "rewrite"):
-        errors = problems(lint.ready_candidate(c), companies=companies)
+        candidate = lint.ready_candidate(c)
+        errors = problems(candidate, companies=companies)
         if errors:
             print(f"✗ {c['slug']}: " + "; ".join(errors))
             return False
-        c["status"], c["ready_on"] = "ready", dt.datetime.now(dt.timezone.utc).isoformat()
+        c["status"], c["ready_on"] = candidate["status"], candidate["ready_on"]
     elif kind == "SENT" and (c.get("status") == "ready" or c.get("ready_before")):
         errors = problems(dict(c, status="ready"), companies=companies)
         if errors:
@@ -354,24 +418,33 @@ def apply_action(c, kind, note="", *, companies=None):
 
 def next_contact(c):
     contacts = c.get("contacts") or []
+    bounced = {contact_address(p) for p in contacts if p.get("bounced") and contact_address(p)}
     return next((p for p in contacts[1:] if not p.get("bounced")
-                 and p.get("deliverability") != "invalid" and p.get("name") != contacts[0].get("name")), None)
+                 and p.get("deliverability") != "invalid" and p.get("name") != contacts[0].get("name")
+                 and contact_address(p) not in bounced), None)
 
 
 # ---------- pipeline.csv + today.md ----------
+def spreadsheet_cell(value):
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
 def write_pipeline(companies):
     cols = ["slug", "company", "status", "stage", "hq", "contact", "title", "email", "deliverability",
             "address_source", "next_contact", "sent_on", "followups_sent", "replied_on", "website"]
-    with workspace_path("pipeline.csv").open("w", newline="", encoding="utf-8") as f:
+    with workspace_open("pipeline.csv", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
         for c in companies:
             p = (c.get("contacts") or [{}])[0]
-            w.writerow([c["slug"], c["company"], c.get("status", "research"), c.get("stage", ""), c.get("hq", ""),
+            row = [c["slug"], c["company"], c.get("status", "research"), c.get("stage", ""), c.get("hq", ""),
                         p.get("name", ""), p.get("title", ""), p.get("email", ""),
                         p.get("deliverability", ""),
                         p.get("deliverability_source", ""), (next_contact(c) or {}).get("name", ""), c.get("sent_on", ""),
-                        len(c.get("followups_sent", [])), c.get("replied_on", ""), c.get("website", "")])
+                        len(c.get("followups_sent", [])), c.get("replied_on", ""), c.get("website", "")]
+            w.writerow(map(spreadsheet_cell, row))
 
 
 def block(text):
@@ -387,7 +460,14 @@ def write_today(companies, *, valid=None, pending=()):
     today = dt.date.today().isoformat()
     recorded_today = sum(c.get("sent_on") == today for c in companies)
     ready = ready[:max(0, limit - recorded_today)]
-    due = [(c, *followup_due(c)) for c in sorted(eligible, key=queue_order) if followup_due(c)]
+    due = []
+    blocked = []
+    for c in sorted(eligible, key=queue_order):
+        if (followup := followup_due(c)) is not None:
+            if invalid_primary(c):
+                blocked.append(c)
+            else:
+                due.append((c, *followup))
     n = lambda s: sum(1 for c in companies if c.get("status", "research") == s)
     contacted = sum(bool(c.get("sent_on")) for c in companies)
     L = [f"# internzero: {dt.date.today():%A %d %B %Y}", "",
@@ -402,6 +482,13 @@ def write_today(companies, *, valid=None, pending=()):
             text = c.get("followups", [])[i] if len(c.get("followups", [])) > i else ""
             L += [f"- [ ] FOLLOWUP {c['slug']}: {c['company']}, follow-up {i + 1} to {p['name']} ({p.get('email', '')})",
                   "", block(text or "(write a one-line follow-up with a new detail)"), ""]
+    if blocked:
+        L += ["## Follow-ups withheld", ""]
+        for c in blocked:
+            person = next_contact(c)
+            suggestion = f"Review next contact: {person['name']}." if person else "Research another contact."
+            L += [f"- {c['company']}: the original address is invalid. {suggestion}"]
+        L.append("")
     if ready:
         L += ["## Ready notes", ""]
     for c in ready:
@@ -423,7 +510,7 @@ def write_today(companies, *, valid=None, pending=()):
         L += ["## Waiting on reply", ""] + [f"- [ ] REPLIED {c['slug']}: {c['company']} (sent {c['sent_on']})" for c in waiting] + [""]
     if pending:
         L += ["## Checked actions without a matching record", "", *pending, ""]
-    workspace_path("today.md").write_text("\n".join(L), encoding="utf-8")
+    workspace_write("today.md", "\n".join(L))
 
 
 def stats(companies):
@@ -441,16 +528,20 @@ def stats(companies):
     return out
 
 
-def valid_records(companies, *, recheck_ready=False):
+def valid_records(companies, *, recheck_ready=False, persist=True):
+    history = [dict(c) for c in companies]
     valid = []
     for c in companies:
-        errors = problems(c, companies=companies)
-        if errors and recheck_ready and c.get("status") == "ready":
-            print(f"{c['_path'].name}: returned to draft: " + "; ".join(errors))
-            c["status"] = "rewrite"
-            c["ready_before"] = True
-            save(c)
-            errors = problems(c, companies=companies)
+        errors = problems(c, companies=history)
+        if errors and c.get("status") == "ready" and (recheck_ready or not has_approved_review(c)):
+            action = "returned to draft" if persist else "would return to draft"
+            print(f"{c['_path'].name}: {action}: " + "; ".join(errors))
+            if persist:
+                c.update(status="rewrite", ready_before=True)
+                save(c)
+            else:
+                c = dict(c, status="rewrite", ready_before=True)
+            errors = problems(c, companies=history)
         if errors:
             print(f"✗ {c['_path'].name}: " + "; ".join(errors))
         else:
@@ -459,6 +550,21 @@ def valid_records(companies, *, recheck_ready=False):
 
 
 def main():
+    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
+        print(__doc__.strip())
+        return
+    if sys.argv[1:2] == ["review"]:
+        if len(sys.argv) != 4 or sys.argv[3] not in ("yes", "no", "leaning no"):
+            sys.exit('usage: build.py review <slug> <yes|no|"leaning no">')
+        slug, verdict = sys.argv[2:]
+        c = next((company for company in load() if company.get("slug") == slug), None)
+        email = (c or {}).get("email") or {}
+        if not email.get("subject") or not email.get("body"):
+            sys.exit(f"no saved note for {slug}")
+        email["founder_review"] = review_record(email, verdict)
+        save(c)
+        print(f"{slug}: recorded founder review: {verdict}")
+        return
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
         slug, kind = sys.argv[2], sys.argv[3].upper()
@@ -496,13 +602,12 @@ def main():
         return
     companies = load()
     if "--check" in sys.argv:
-        if len(valid_records(companies)) != len(companies):
+        if len(valid_records(companies, persist=False)) != len(companies):
             sys.exit(1)
         return
     recorded, pending = apply_ticks(companies)
     for d in recorded:
         print("recorded", d)
-    workspace_path(".").mkdir(parents=True, exist_ok=True)
     valid = valid_records(companies, recheck_ready="--recheck-ready" in sys.argv)
     write_pipeline(valid)
     write_today(companies, valid=valid, pending=pending)

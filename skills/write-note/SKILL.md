@@ -14,9 +14,11 @@ detail. Keep the company source alongside the draft; don't add extra links to th
 For a first note, open with the product or work, not the funding round or job signal. Then
 add one short line in the student's voice saying who they are and that they're looking for
 an internship. Use the confirmed school, year or graduation date, and internship availability
-from `profile.md`; omit unknown details. Reuse the exact internship introduction already
-confirmed in the profile without asking again. If there isn't one, have the student confirm
-the exact sentence once and save it there as a standalone fact for future first notes.
+from `profile.md`; omit unknown details. Rotate the exact confirmed introductions: choose a variant
+not used in either of the two most recent first notes that were sent or are READY with a current
+founder approval. If none is available, have the student confirm additional variants together
+and save each as a standalone fact for future first notes. Don't paraphrase a confirmed
+introduction without the student's approval.
 Offer one true proof point or a small idea they could actually build, and say what the
 company or its users would get out of it. Don't imply an artifact exists without a working
 link and the student's review.
@@ -48,10 +50,13 @@ reported issues without inventing evidence.
 
 **Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read as
 a busy founder and say whether it would answer, what caught its attention, and what felt generic
-or unclear. Share that judgment with the student. If a fresh context isn't available, leave
-the draft unchecked; do not claim a review ran. Ask the student to rewrite the opening line
-in their own words. Keep their wording, confirm its source again, and rerun the same lint command
-on the revised note. Only after the review, the student's rewrite and a passing lint result,
-run `python3 scripts/build.py mark <slug> READY`. If any step is missing, keep it a private draft.
+or unclear. Share that judgment with the student. Record the verdict on the saved text with
+`python3 scripts/build.py review <slug> <yes|no|"leaning no">`. If it isn't an unqualified `yes`,
+keep the note private, revise it, and ask a fresh
+reviewer again. If a fresh context isn't available, leave the draft unchecked; do not claim a
+review ran. Ask the student to rewrite the opening line in their own words. Keep their wording
+and confirm its source again. Clear the old verdict when revising a reviewed draft, then rerun
+lint and obtain a fresh verdict on the final text. Only after the student's rewrite, passing lint,
+and a recorded `yes` on the final note, run `python3 scripts/build.py mark <slug> READY`.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

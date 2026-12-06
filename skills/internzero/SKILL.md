@@ -15,22 +15,23 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    Run `python3 scripts/build.py --check` before writing anything. If the scripts are missing, ask
    the student to reinstall internzero; if the workspace is unsafe, stop. Data stays in
    `~/.internzero/`, outside Git. Never initialize a repo there, attach a remote, sync or upload it.
+   Use owner-only permissions for workspace files (0600) and directories (0700) you create.
 2. During setup, run `python3 scripts/doctor.py --project "<absolute host project folder>"` from that
    same directory. Show any warnings so the student can unset the named variables or remove the named
    settings, then restart the host to use their account quota. Do not look up API key values or
    change the environment yourself.
-3. Ask for a resume and one sentence about the work they want. Use the short internship introduction
-   already confirmed in their profile or supplied by the student. Otherwise, propose one from their
-   details and ask them to confirm the exact wording in the same follow-up as any missing essentials
-   or the first company.
-   Save it as a standalone confirmed fact in `profile.md` and reuse it without asking again.
+3. Ask for a resume and one sentence about the work they want. Offer about three short internship
+   introductions based on their details, including any suitable wording they provided. Ask the
+   student to confirm the variants together in the same follow-up as any missing essentials or
+   the first company. Save each as a standalone confirmed fact in `profile.md` and rotate the
+   exact wording without asking again. If enough variants are already confirmed, reuse them.
    Save the other confirmed facts there too:
    graduation date, availability, a small proof bank with real links, and a voice sample (their
    own sentence works). Note unknowns instead of guessing. Work authorization is optional logistics,
    never a targeting filter. Don't retain the original resume unless the student asks.
    When graduation or internship availability changes, remove any introduction wording with the
-   old facts from `profile.md`. Ask the student to confirm an updated sentence once before saving
-   it in place of the old one. Whenever the introduction, graduation date, or internship
+   old facts from `profile.md`. Ask the student to confirm updated variants together before saving
+   them in place of the old ones. Whenever the introductions, graduation date, or internship
    availability in `profile.md` changes, run `python3 scripts/build.py --recheck-ready` before
    presenting the queue. It moves any READY note that fails the gate back to draft.
    Update affected unsent drafts and follow the `write-note` readiness steps again before

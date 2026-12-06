@@ -19,7 +19,7 @@ BANNED = (
     "in today's fast-paced", "game-changer",
 )
 FUNDING_OPENER = re.compile(r"\b(?:congrats|congratulations)\b.*\b(?:round|funding|raising|raise|series|seed)\b", re.I)
-GREETING = re.compile(r"(?:hi|hello|hey) [^\n.!?,:]+[,:!]", re.I)
+GREETING = re.compile(r"(?:hi|hello|hey) [^\n!?,:]+[,:!](?=\s|$)", re.I)
 ASK = re.compile(r"\b(?:could|can|would|will|may) (?:you|we|i)\b|^(?:please|let me know|do you|are you)\b", re.I)
 CALL_ASK = re.compile(
     r"(?:(?:could|can|would) we (?:have|do|schedule) a 15[- ]minute (?:call|chat)"
@@ -78,10 +78,12 @@ def sentence_units(line):
 
 
 def units(body, *, skip_greeting=True):
-    lines = body.strip().splitlines()
-    if skip_greeting and lines and GREETING.fullmatch(lines[0].strip()):
-        lines.pop(0)
-    return [part.strip() for line in lines for part in sentence_units(line) if part.strip()]
+    parts = [part.strip() for line in body.strip().splitlines() for part in sentence_units(line) if part.strip()]
+    greeting = GREETING.match(parts[0]) if parts else None
+    if not greeting:
+        return parts
+    rest = parts[0][greeting.end():].strip()
+    return ([] if skip_greeting else [greeting[0]]) + ([rest] if rest else []) + parts[1:]
 
 
 def profile_facts(profile):
@@ -107,28 +109,53 @@ def pattern(text, company):
     return words(text)
 
 
+def first_send_date(record):
+    return next((event["date"] for event in record.get("ledger_events", [])
+                 if event.get("kind") == "SENT" and event.get("date")), record.get("sent_on"))
+
+
 def note_date(record):
-    if record.get("ready_on"):
+    timestamp = record.get("ready_on") or first_send_date(record)
+    if timestamp:
         try:
-            date = dt.datetime.fromisoformat(record["ready_on"].removesuffix("Z"))
+            date = dt.datetime.fromisoformat(timestamp.removesuffix("Z"))
             return (date if date.tzinfo else date.replace(tzinfo=dt.timezone.utc)).timestamp()
         except ValueError:
             pass
     return (record.get("_modified") or 0) / 1_000_000_000
 
 
+def confirmed_intro(parts, facts):
+    intro_index = 2 if parts and GREETING.fullmatch(parts[0]) else 1
+    if len(parts) > intro_index:
+        intro = normalized(parts[intro_index])
+        if intro in facts and INTERNSHIP_INTENT.search(intro):
+            return intro_index, intro
+    return None, None
+
+
 def similarity_runs(body, facts):
     tokens = []
     parts = units(body, skip_greeting=False)
-    intro_index = 2 if parts and GREETING.fullmatch(parts[0]) else 1
+    intro_index, _ = confirmed_intro(parts, facts)
     for index, unit in enumerate(parts):
-        if index == intro_index and (intro := normalized(unit)) in facts and INTERNSHIP_INTENT.search(intro):
+        if index == intro_index:
             tokens.clear()
             continue
         for token in words(unit):
             tokens.append(token)
             if len(tokens) >= 10:
                 yield tuple(tokens[-10:])
+
+
+def intro_history(prior):
+    if __package__:
+        from . import build
+    else:
+        import build
+
+    return [c for _, c in prior if first_send_date(c)
+            or (c.get("status") == "ready" and build.has_approved_review(c))][:2]
 
 
 def unique_note(record, others, facts=()):
@@ -138,9 +165,14 @@ def unique_note(record, others, facts=()):
     subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
     runs = set(similarity_runs(email["body"], facts))
-    cutoff = note_date(record) if record.get("ready_on") or record.get("_modified") else float("inf")
-    prior = [(date, c) for c in others if (date := note_date(c)) < cutoff]
-    recent = sorted(prior, key=lambda item: item[0], reverse=True)[:3]
+    cutoff = note_date(record) if record.get("ready_on") or first_send_date(record) or record.get("_modified") else float("inf")
+    prior = sorted(((date, c) for c in others if (date := note_date(c)) < cutoff),
+                   key=lambda item: item[0], reverse=True)
+    recent = prior[:3]
+    _, intro = confirmed_intro(units(email["body"], skip_greeting=False), facts)
+    if intro and any(intro == confirmed_intro(units(c["email"].get("body") or "", skip_greeting=False), facts)[1]
+                     for c in intro_history(prior)):
+        return False
     for _, other in prior:
         note = other["email"]
         if any(run in runs for run in similarity_runs(note.get("body") or "", facts)):
@@ -246,7 +278,7 @@ def problems(record, profile, companies=()):
 
 
 def ready_candidate(record):
-    return dict(record, status="ready", ready_on=None, _modified=None)
+    return dict(record, status="ready", ready_on=dt.datetime.now(dt.timezone.utc).isoformat())
 
 
 def main():
@@ -263,7 +295,7 @@ def main():
     if record is None:
         parser.error(f"no company {args.slug}")
     candidate = record if record.get("status") == "ready" else ready_candidate(record)
-    errors = build.problems(candidate, companies=companies)
+    errors = build.problems(candidate, companies=companies, check_review=False)
     for error in errors:
         print(error)
     if errors:

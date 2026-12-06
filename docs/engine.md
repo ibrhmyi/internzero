@@ -21,12 +21,15 @@ They use Python 3.10 or newer and no packages. Run the commands below from the i
   supplied guess needs MX and stays a guess unless a distinct published address confirms
   the pattern. Only a directly published address is verified. Avoid shared inboxes other
   than a published founders alias at a company under 20 people.
-- `python3 scripts/build.py --check` validates company records.
+- `python3 scripts/build.py --check` validates company records without changing them. It warns
+  if a READY note needs a review; the next rebuild returns that note to draft in the pipeline.
   `python3 scripts/build.py` writes `pipeline.csv` and `today.md` locally.
   `mark <slug> BOUNCED` invalidates a bounced primary address and suggests the next contact.
   `mark <slug> SENT` only records what the student already did; nothing is delivered.
-- `python3 scripts/lint.py <slug>` checks a draft without changing it, even in research or rewrite.
-  After a separate founder's-eye review and the student's opener rewrite, use
+- `python3 scripts/lint.py <slug>` checks a draft without changing it, even before founder review.
+  After the student's opener rewrite, get a fresh founder's-eye verdict on the final note and
+  record it with `python3 scripts/build.py review <slug> <yes|no|"leaning no">`. Only a verdict of
+  `yes` matching the saved subject and body allows the note to become READY. Use
   `python3 scripts/build.py mark <slug> READY` rather than editing the status by hand. The same
   gate runs before a ready note enters the queue. If the student reports a send for a ready
   note that now fails lint or was returned to draft by a recheck, the build records the send

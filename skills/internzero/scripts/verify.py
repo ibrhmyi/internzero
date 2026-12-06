@@ -6,6 +6,7 @@ Run `python3 scripts/verify.py [company-slug ...]`. Never generate an address or
 import datetime as dt
 import json
 import re
+import shlex
 import sys
 import urllib.parse
 
@@ -141,6 +142,9 @@ def check(company, cache):
 
 def main():
     args = sys.argv[1:]
+    if any(arg in ("-h", "--help") for arg in args):
+        print(__doc__.strip())
+        return
     path = build.workspace_path(".cache/mx.json")
     try:
         cache = json.loads(path.read_text(encoding="utf-8"))
@@ -148,7 +152,12 @@ def main():
         cache = {}
     counts = {}
     eligible = [c for c in build.load() if not args or c["slug"] in args]
-    for company in eligible[:10]:
+    if len(eligible) > 10:
+        skipped = [c["slug"] for c in eligible[10:]]
+        print("Skipped (each run checks at most 10): " + ", ".join(skipped))
+        print("To check the next batch: python3 scripts/verify.py " + shlex.join(skipped[:10]))
+        eligible = eligible[:10]
+    for company in eligible:
         changed = check(company, cache)
         first = (company.get("contacts") or [{}])[0]
         if company.get("status") == "ready" and first.get("deliverability") == "invalid":
@@ -159,8 +168,7 @@ def main():
         for person in company.get("contacts", []):
             status = person["deliverability"]
             counts[status] = counts.get(status, 0) + 1
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cache, indent=1), encoding="utf-8")
+    build.workspace_write(path, json.dumps(cache, indent=1))
     print("contacts: " + (", ".join(f"{v} {k}" for k, v in sorted(counts.items())) or "none"))
 
 

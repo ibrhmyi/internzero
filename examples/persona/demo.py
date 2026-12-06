@@ -53,6 +53,7 @@ def run(mode):
             print(f"Loaded {len(companies)} fictional companies. Checking the drafts locally.\n")
 
         for item in companies:
+            engine("build", "review", item["slug"], "yes")
             engine("build", "mark", item["slug"], "READY")
             if mode is None:
                 print(f"Ready | {item['company']} | {item['subject']}")
