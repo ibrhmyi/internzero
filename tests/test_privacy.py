@@ -1,4 +1,5 @@
 import base64
+import json
 import pathlib
 import subprocess
 import sys
@@ -87,3 +88,57 @@ class PrivacyCheckTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("[path redacted]", result.stderr)
                 self.assertNotIn(address, result.stderr)
+
+    def test_only_the_root_golden_dataset_file_can_contain_published_addresses(self):
+        address = "student@" + "unreserved.dev"
+        golden = self.root / "evals/golden"
+        golden.mkdir(parents=True)
+        (golden / "cases.json").write_text(json.dumps([
+            {"domain": "unreserved.dev", "expected": {"email": address}},
+        ]), encoding="utf-8")
+        self.git("add", "evals/golden/cases.json")
+        for args in ((), ("--all",)):
+            self.assertEqual(self.scan(*args).returncode, 0)
+
+        outside = ("evals/golden/run.py", "evals/golden/extra.json", "evals/golden-extra/cases.json",
+                   "nested/evals/golden/cases.json", "evals/golden.json")
+        for relative in outside:
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(address, encoding="utf-8")
+        (golden / "link").symlink_to(address)
+        (golden / (address + ".7z")).write_bytes(b"")
+        self.git("add", "--", *outside, "evals/golden")
+        for args in ((), ("--all",)):
+            with self.subTest(args=args):
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 1)
+                for path in (*outside, "evals/golden/link"):
+                    self.assertIn(f"'{path}': non-reserved email address", result.stderr)
+                self.assertIn("[path redacted]", result.stderr)
+                self.assertNotIn(address, result.stderr)
+
+    def test_golden_dataset_exempts_only_the_expected_address_on_that_records_domain(self):
+        allowed = "founder@" + "unreserved.dev"
+        other = "student@" + "other.dev"
+        entries = [{"domain": "unreserved.dev", "expected": {"email": allowed}},
+                   {"domain": "other.dev", "expected": {"email": other}}]
+        dataset = self.root / "evals/golden/cases.json"
+        dataset.parent.mkdir(parents=True)
+        examples = {
+            "wrong record": json.dumps([{"domain": "unreserved.dev", "expected": {"email": other}}, entries[1]]),
+            "unexpected field": json.dumps([{**entries[0], "notes": allowed}]),
+            "JSON escape": json.dumps([{**entries[0], "notes": other}]).replace("@", r"\u0040"),
+            "duplicate key": '[{"domain":"unreserved.dev","expected":{"email":'
+                             + json.dumps(other) + ',"email":' + json.dumps(allowed) + "}}]",
+        }
+        for name, contents in examples.items():
+            with self.subTest(name=name):
+                dataset.write_text(contents, encoding="utf-8")
+                self.git("add", "evals/golden/cases.json")
+                for args in ((), ("--all",)):
+                    result = self.scan(*args)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("'evals/golden/cases.json':", result.stderr)
+                    self.assertNotIn(allowed, result.stderr)
+                    self.assertNotIn(other, result.stderr)
