@@ -391,7 +391,7 @@ class GateLoopholes(unittest.TestCase):
                     self.note(f"I could add a replay example. {disclosure}", hq="Berlin, Germany"),
                     [],
                 )
-        for non_eu in ({"hq": "Dublin, California, USA"}, {"hq": "Paris, TX"},
+        for non_eu in ({"hq": "Dublin, California, USA"}, {"hq": "Paris, TX"}, {"hq": "Wilmington, DE, USA"},
                        {"hq": "Paris, France", "eu_recipient": False}):
             with self.subTest(non_eu=non_eu):
                 self.assertEqual(self.note("I could add a replay example.", **non_eu), [])
