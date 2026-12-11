@@ -1,4 +1,4 @@
-"""Run one batch of the sourced founder-email eval, using public HTTP and domain MX only."""
+"""Run one batch of the live founder-email or offline recipient eval."""
 import argparse
 import http.client
 import json
@@ -10,12 +10,18 @@ from skills.internzero.scripts import build, signals, verify
 
 
 CASES = Path(__file__).with_name("cases.json")
+RECIPIENT_COHORTS = {
+    "larger-teams": Path(__file__).with_name("larger-teams.json"),
+    "held-out": Path(__file__).with_name("held-out.json"),
+}
+RECIPIENT_TITLES = {"engineering lead", "engineering manager", "hiring manager"}
 BATCH_SIZE = 10
 FETCH_ERRORS = (http.client.HTTPException, OSError, ValueError)
 
 
-def load_cases():
-    return json.loads(CASES.read_text(encoding="utf-8"))
+def load_cases(cohort="live"):
+    path = CASES if cohort == "live" else RECIPIENT_COHORTS[cohort]
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def name_key(name):
@@ -111,13 +117,45 @@ def evaluate(cases):
     }
 
 
+def select_recipient(team_size, target_team, candidates):
+    titles = RECIPIENT_TITLES if team_size >= 25 else {"founder", "cto"}
+    matches = [candidate for candidate in candidates
+               if name_key(candidate["title"]) in titles
+               and (team_size < 25 or name_key(candidate["team"]) == name_key(target_team))]
+    return matches[0]["name"] if len(matches) == 1 else None
+
+
+def evaluate_recipients(cases):
+    outcomes = []
+    for case in cases:
+        selected = select_recipient(case["team_size"], case["target_team"], case["candidates"])
+        expected = case["expected"]["name"]
+        outcomes.append({
+            "slug": case["slug"],
+            "selected": selected,
+            "right_recipient": (name_key(selected or "") == name_key(expected or "")),
+        })
+    right = sum(row["right_recipient"] for row in outcomes)
+    return {
+        "total": len(outcomes),
+        "right_recipient": right,
+        "right_recipient_percent": 100 * right / len(outcomes),
+        "cases": outcomes,
+    }
+
+
 def main():
-    cases = load_cases()
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cohort", choices=("live", *RECIPIENT_COHORTS), default="live")
+    parser.add_argument("--batch", type=int, default=1)
+    args = parser.parse_args()
+    cases = load_cases(args.cohort)
+    runner = evaluate if args.cohort == "live" else evaluate_recipients
     batch_count = (len(cases) + BATCH_SIZE - 1) // BATCH_SIZE
-    parser.add_argument("--batch", type=int, choices=range(1, batch_count + 1), default=1)
-    start = (parser.parse_args().batch - 1) * BATCH_SIZE
-    print(json.dumps(evaluate(cases[start:start + BATCH_SIZE]), indent=2))
+    if not 1 <= args.batch <= batch_count:
+        parser.error(f"--batch must be between 1 and {batch_count} for {args.cohort}")
+    start = (args.batch - 1) * BATCH_SIZE
+    print(json.dumps(runner(cases[start:start + BATCH_SIZE]), indent=2))
 
 
 if __name__ == "__main__":
