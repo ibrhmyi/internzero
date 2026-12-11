@@ -1,0 +1,58 @@
+[
+  {
+    "slug": "sillway-storage",
+    "company": "Sillway Storage",
+    "domain": "sillway.example.com",
+    "location": "Portland, US",
+    "team_size": 50,
+    "target_team": "Storage",
+    "candidates": [
+      {"name": "Inez Ash", "title": "Founder", "team": "Storage"},
+      {"name": "Remy Quill", "title": "Engineering Lead", "team": "Storage"},
+      {"name": "Mara Wick", "title": "Engineering Lead", "team": "Billing"}
+    ],
+    "expected": {"name": "Remy Quill"}
+  },
+  {
+    "slug": "tallyfen-systems",
+    "company": "Tallyfen Systems",
+    "domain": "tallyfen.example.org",
+    "location": "Toronto, Canada",
+    "team_size": 240,
+    "target_team": "Developer Experience",
+    "candidates": [
+      {"name": "Devon Finch", "title": "Staff Engineer", "team": "Developer Experience"},
+      {"name": "Teo Grove", "title": "CTO", "team": "Engineering"},
+      {"name": "Uma Frost", "title": "Engineering Manager", "team": "Developer Experience"}
+    ],
+    "expected": {"name": "Uma Frost"}
+  },
+  {
+    "slug": "brindle-mapworks",
+    "company": "Brindle Mapworks",
+    "domain": "brindle.example.net",
+    "location": "Berlin, Germany",
+    "team_size": 1450,
+    "target_team": "Routing",
+    "candidates": [
+      {"name": "Kit Thorn", "title": "Hiring Manager", "team": "Routing"},
+      {"name": "Niko Vale", "title": "Engineering Manager", "team": "Search"},
+      {"name": "Ren Fern", "title": "Recruiter", "team": "Routing"}
+    ],
+    "expected": {"name": "Kit Thorn"}
+  },
+  {
+    "slug": "slateweft-health",
+    "company": "Slateweft Health",
+    "domain": "slateweft.example.com",
+    "location": "Austin, US",
+    "team_size": 175,
+    "target_team": "Data Integrations",
+    "candidates": [
+      {"name": "Tari Reed", "title": "Engineering Lead", "team": "Analytics"},
+      {"name": "Cleo Flint", "title": "Software Engineer", "team": "Data Integrations"},
+      {"name": "Bo Pike", "title": "Founder", "team": "Executive"}
+    ],
+    "expected": {"name": null}
+  }
+]

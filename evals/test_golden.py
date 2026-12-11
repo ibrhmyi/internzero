@@ -1,4 +1,5 @@
 import html
+import io
 import json
 import unittest
 from unittest.mock import patch
@@ -50,6 +51,53 @@ class GoldenEvalTest(unittest.TestCase):
         self.assertEqual(summary["published_address_found_percent"], 100)
         self.assertEqual(summary["invented_addresses"], 0)
         self.assertEqual(summary["guesses_labeled_verified"], 0)
+
+    def test_synthetic_cohorts_are_disjoint_and_each_cover_all_larger_size_bands(self):
+        live = run.load_cases()
+        slugs = {case["slug"] for case in live}
+        domains = {case["domain"] for case in live}
+        names = {case["expected"]["name"] for case in live}
+        for cohort in ("larger-teams", "held-out"):
+            with self.subTest(cohort=cohort):
+                cases = run.load_cases(cohort)
+                sizes = [case["team_size"] for case in cases]
+                self.assertTrue(all(size >= 50 for size in sizes))
+                self.assertTrue(any(50 <= size < 200 for size in sizes))
+                self.assertTrue(any(200 <= size < 1000 for size in sizes))
+                self.assertTrue(any(size >= 1000 for size in sizes))
+                self.assertTrue(any(case["expected"]["name"] is None for case in cases))
+                for case in cases:
+                    self.assertNotIn("San Francisco", case["location"])
+                    self.assertRegex(case["domain"], r"\.example\.(com|net|org)$")
+                    self.assertNotIn(case["slug"], slugs)
+                    self.assertNotIn(case["domain"], domains)
+                    slugs.add(case["slug"])
+                    domains.add(case["domain"])
+                    for candidate in case["candidates"]:
+                        self.assertNotIn(candidate["name"], names)
+                        names.add(candidate["name"])
+
+    def test_offline_runner_scores_both_cohorts_without_live_lookup(self):
+        for cohort in ("larger-teams", "held-out"):
+            with self.subTest(cohort=cohort), patch("sys.argv", ["run", "--cohort", cohort]), \
+                    patch("sys.stdout", new_callable=io.StringIO) as stdout, \
+                    patch.object(run, "find_contact") as live_lookup:
+                run.main()
+                live_lookup.assert_not_called()
+                summary = json.loads(stdout.getvalue())
+                cases = run.load_cases(cohort)
+                self.assertEqual(summary["total"], len(cases))
+                self.assertEqual(summary["right_recipient_percent"], 100)
+                self.assertEqual([row["selected"] for row in summary["cases"]],
+                                 [case["expected"]["name"] for case in cases])
+
+    def test_offline_selection_switches_from_founder_to_team_lead_at_25(self):
+        candidates = [
+            {"name": "Riley Test", "title": "Founder", "team": "Engineering"},
+            {"name": "Casey Test", "title": "Engineering Lead", "team": "Search"},
+        ]
+        self.assertEqual(run.select_recipient(24, "Search", candidates), "Riley Test")
+        self.assertEqual(run.select_recipient(25, "Search", candidates), "Casey Test")
 
     def test_runner_does_not_associate_a_shared_or_ambiguous_address(self):
         founders = [{"name": "Riley Test"}, {"name": "Riley Dev"}]
