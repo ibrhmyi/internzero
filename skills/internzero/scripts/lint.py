@@ -13,14 +13,30 @@ else:
 
 MAX_WORDS = 90
 BANNED = (
-    "hope this finds you", "i'm passionate", "i am passionate", "i came across", "pick your brain",
-    "synergy", "rockstar", "ninja", "circle back", "touch base", "i'm reaching out", "i am reaching out",
-    "dream company", "huge fan", "i'd love to connect", "deeply resonate", "at the intersection of",
-    "in today's fast-paced", "game-changer",
+    "hope this finds you", "hope this email finds you", "i'm passionate", "i am passionate", "i came across",
+    "pick your brain", "synergy", "rockstar", "ninja", "circle back", "touch base", "i'm reaching out",
+    "i am reaching out", "dream company", "huge fan", "i'd love to connect", "i would love to connect",
+    "deeply resonate", "at the intersection of", "in today's fast-paced", "game-changer", "i wanted to reach out",
+    "just reaching out", "reaching out because", "hope you're doing well", "hope you are doing well",
+    "hope you're well", "hope all is well", "i know you're busy", "sorry to bother", "quick question",
+    "hard-working", "hardworking", "hardest-working", "hard worker", "fast learner", "quick learner",
+    "self-starter", "team player", "go-getter", "perfect fit", "great fit", "ideal candidate", "10x",
+    "add value", "big fan", "love what you're building", "love what you are building", "excited to",
+    "thrilled to", "delve", "world-class", "revolutionize",
 )
-FUNDING_OPENER = re.compile(r"\b(?:congrats|congratulations)\b.*\b(?:round|funding|raising|raise|series|seed)\b", re.I)
+CONGRATS = re.compile(r"\b(?:congrats|congratulations)\b", re.I)
+MONEY = r"[$€£]\s?\d[\d.,]*\s?(?:m|mm|b|bn|million|billion)\b|\b\d[\d.,]*\s?(?:million|billion)\b"
+FUNDING = re.compile(
+    r"\b(?:(?:funding|investment|seed|new|latest|recent) round|funding|funded|fundraise|fundraising|fundraised|raising|valuation|pre-seed|series [a-f]|"
+    r"seed (?:round|funding|stage|extension)|rais(?:e|ed|es) (?:a |an |their |your |its |new )?"
+    r"(?:round|seed|series|money|capital|funding))\b|\brais(?:e|ed|es)\s+(?:over |about |nearly )?[$€£]\s?\d|" + MONEY,
+    re.I,
+)
+FAKE_THREAD = re.compile(r"^(?:re|fwd?|fw|aw|sv|wg|tr)\s*(?:\[\d+\]|\(\d+\))?\s*:", re.I)
 GREETING = re.compile(r"(?:hi|hello|hey) [^\n!?,:]+[,:!](?=\s|$)", re.I)
-ASK = re.compile(r"\b(?:could|can|would|will|may) (?:you|we|i)\b|^(?:please|let me know|do you|are you)\b", re.I)
+ASK = re.compile(r"\b(?:could|can|would|will|may) (?:you|we|i)\b|^(?:(?:also|and|so|then|or),? )?"
+                 r"(?:please|let me know|do you|are you|send|share|tell me|forward|introduce me|connect me|"
+                 r"reply|email me|call me|text me|feel free|happy to)\b", re.I)
 CALL_ASK = re.compile(
     r"(?:(?:could|can|would) we (?:have|do|schedule) a 15[- ]minute (?:call|chat)"
     r"|(?:could|can|would) we (?:talk|chat) for 15 minutes"
@@ -29,6 +45,13 @@ CALL_ASK = re.compile(
 )
 CONDITION = r"(?:if|unless|assuming|supposing|in case)"
 IDEA = re.compile(rf"^(?:{CONDITION}\b[^,;]+[,;] )?(?:i could |i would |i'd |one idea is to )")
+# An idea proposes work. These turn it into a claim that needs evidence: self-assessment,
+# figures about the company, or calling its product broken.
+IDEA_SELF = re.compile(r"^(?:[^,;]+[,;] )?(?:i could|i would|i'd|one idea is to) (?:\w+ )?"
+                       r"(?:be|become|bring|love|fit|thrive|excel|hit the ground)\b")
+IDEA_CLAIM = re.compile(r"%|\bpercent\b|[$€£]\s?\d|\b\d+(?:\.\d+)?x\b|"
+                        r"\b(?:broken|buggy|clunky|confusing|terrible|awful|outdated|poorly|sloppy|frustrating|"
+                        r"annoying|janky|unusable|loses|losing)\b")
 ADVERBS = r"(?:(?:also|already|ever|just|now|once|still|then|[a-z]+ly) )*"
 PARTICIPLE = (r"(?:been|built|contributed|created|developed|done|graduated|had|implemented|led|made|"
               r"maintained|managed|run|shipped|studied|worked|written)")
@@ -48,6 +71,33 @@ LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)
 WORD = re.compile(r"[\w]+(?:'[\w]+)?")
+# GDPR covers professional outreach, so EU/EEA recipients get one line on where the address came from.
+EU_COUNTRIES = (
+    "eu", "eea", "european union", "austria", "österreich", "belgium", "belgië", "belgique", "bulgaria", "croatia",
+    "hrvatska", "cyprus", "czechia", "czech republic", "česko", "denmark", "danmark", "estonia", "eesti", "finland",
+    "suomi", "france", "germany", "deutschland", "greece", "hungary", "magyarország", "ireland", "éire", "italy",
+    "italia", "latvia", "latvija", "lithuania", "lietuva", "luxembourg", "malta", "netherlands", "nederland",
+    "poland", "polska", "portugal", "romania", "românia", "slovakia", "slovensko", "slovenia", "slovenija",
+    "spain", "españa", "sweden", "sverige", "iceland", "ísland", "liechtenstein", "norway", "norge",
+)
+EU_CITIES = (
+    "amsterdam", "antwerp", "antwerpen", "athens", "barcelona", "berlin", "brussels", "bruxelles", "brussel",
+    "bucharest", "bucurești", "budapest", "cologne", "köln", "copenhagen", "københavn", "dublin", "eindhoven",
+    "frankfurt", "gothenburg", "göteborg", "hamburg", "helsinki", "krakow", "kraków", "lisbon", "lisboa", "lyon",
+    "madrid", "malmo", "malmö", "milan", "milano", "munich", "münchen", "oslo", "paris", "porto", "prague",
+    "praha", "riga", "rome", "roma", "rotterdam", "sofia", "stockholm", "tallinn", "vienna", "wien", "vilnius",
+    "warsaw", "warszawa", "zagreb",
+)
+EU_COUNTRY = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_COUNTRIES)) + r")(?!\w)")
+EU_COUNTRY_CODE = re.compile(r",\s*(?:AT|BE|BG|HR|CY|CZ|DK|EE|FI|FR|DE|GR|HU|IE|IT|LV|LT|LU|MT|NL|PL|PT|RO|SK|SI|ES|SE|IS|LI|NO)\s*$")
+EU_CITY = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_CITIES)) + r")(?!\w)")
+NON_EU_PLACE = re.compile(
+    r"(?<!\w)(?:usa|u\.s\.a?\.?|united states|canada|uk|united kingdom|australia|india|japan|singapore|"
+    r"california|texas|ohio|georgia|new york|ontario)(?!\w)|"
+    r",\s*(?:ca|tx|oh|ga|ny|wa|ma|il|co|fl|nc|va|pa|mi|az|or|ut|mn|tn|mo|in|wi|md|nj|ct|nv|ky|sc|al|la|ok|ia|ks|ar|"
+    r"ms|ne|nm|id|hi|me|nh|ri|sd|nd|ak|vt|wy|dc)(?!\w)"
+)
+SOURCE_LINE = re.compile(r"^(?:i )?(?:found|saw|got|inferred|guessed) your (?:email(?: address)?|address) (?:on|in|from|via|through|at) ")
 
 
 def normalized(text):
@@ -56,6 +106,38 @@ def normalized(text):
 
 def has_student_claim(text):
     return bool(STUDENT_CLAIM.search(CONDITIONAL_VERB.sub(" ", text)))
+
+
+def is_idea(text):
+    """A proposal for work the student could do, with no claim hidden in it."""
+    text = normalized(text)
+    return bool(IDEA.match(text)) and not has_student_claim(text) and not IDEA_SELF.match(text) \
+        and not IDEA_CLAIM.search(text)
+
+
+def is_eu_location(value):
+    text = normalized(value)
+    return bool(EU_COUNTRY.search(text) or EU_COUNTRY_CODE.search(value)
+                or (EU_CITY.search(text) and not NON_EU_PLACE.search(text)))
+
+
+def eu_recipient(record):
+    """An explicit eu_recipient flag wins; otherwise look for an EU/EEA place in the HQ or contact location."""
+    flag = record.get("eu_recipient")
+    if isinstance(flag, bool):
+        return flag
+    contact = (record.get("contacts") or [{}])[0]
+    return any(is_eu_location(value) for value in (record.get("hq"), contact.get("location"))
+               if isinstance(value, str))
+
+
+SOURCE_CLAUSE = re.compile(r"[,;]\s*(?:and|but|so|though|while|because)\b")
+
+
+def is_source_line(text):
+    text = normalized(text)
+    return bool(SOURCE_LINE.match(text)) and not has_student_claim(text) \
+        and not IDEA_CLAIM.search(text) and not SOURCE_CLAUSE.search(text)
 
 
 SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")
@@ -139,7 +221,7 @@ def similarity_runs(body, facts):
     parts = units(body, skip_greeting=False)
     intro_index, _ = confirmed_intro(parts, facts)
     for index, unit in enumerate(parts):
-        if index == intro_index:
+        if index == intro_index or is_source_line(unit):
             tokens.clear()
             continue
         for token in words(unit):
@@ -236,10 +318,12 @@ def problems(record, profile, companies=()):
     opener = pieces[0] if pieces else ""
     if len(body.split()) > MAX_WORDS:
         errors.append(f"note exceeds {MAX_WORDS} words")
-    if re.match(r"^re\s*:", subject, re.I):
-        errors.append("fake Re: subject")
-    if FUNDING_OPENER.search(opener):
-        errors.append("funding congratulation opener")
+    if FAKE_THREAD.match(subject):
+        errors.append("fake reply or forward subject")
+    if CONGRATS.search(opener):
+        errors.append("funding congratulation opener" if FUNDING.search(opener) else "congratulation opener")
+    elif FUNDING.search(opener):
+        errors.append("funding opener")
     hits = sorted({phrase for text in (subject, body, *record.get("followups", []))
                    for phrase in BANNED if phrase in normalized(text)})
     if hits:
@@ -262,11 +346,13 @@ def problems(record, profile, companies=()):
     backed = company_details | facts
     unsupported_claim = ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
                          or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
-                                and not (IDEA.match(normalized(piece)) and not has_student_claim(normalized(piece)))
+                                and not is_idea(piece) and not is_source_line(piece)
                                 and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,")
                                 for piece in pieces[1:]))
     if unsupported_claim:
         errors.append("claim without company or profile evidence")
+    if eu_recipient(record) and not any(is_source_line(piece) for piece in pieces[1:]):
+        errors.append("EU recipient needs one line on where the address came from")
     errors.extend(proof_problems(email, subject + "\n" + body, record.get("sources", []),
                                  check_claim=not unsupported_claim))
 
