@@ -7,12 +7,18 @@
   python3 scripts/build.py review <slug> <yes|no|"leaning no">
   python3 scripts/build.py mark <slug> <READY|SENT|FOLLOWUP|REPLIED|AUTO_REPLIED|BOUNCED|CLOSE|SKIP|REWRITE|CALL|INTERVIEW|OA|OFFER|UNDO>
   python3 scripts/build.py stats
+  python3 scripts/build.py block <address|domain|company|name>
+  python3 scripts/build.py delete <slug>
+  python3 scripts/build.py delete --all --yes
 
 Data and optional config.json live in ~/.internzero/, never in the checkout.
+Build and mark purge personal data untouched for retain_days (default 180, minimum 30).
+Deleting all workspace data requires --yes and preserves the permanent do-not-contact list.
 """
-import csv, datetime as dt, hashlib, json, os, re, sys
+import csv, datetime as dt, hashlib, json, os, re, shutil, sys
 from copy import deepcopy
 from pathlib import Path
+from urllib.parse import urlsplit
 
 if __package__:
     from . import lint
@@ -24,6 +30,8 @@ else:
 ROOT = Path.home() / ".internzero"
 REQUIRED = ("slug", "company", "website", "hq", "stage", "sources")
 FOLLOWUP_DAYS = (4, 10)
+DNC_FILE = "do-not-contact.md"
+RETAIN_DAYS = 180
 
 
 def workspace_path(relative):
@@ -123,6 +131,8 @@ def problems(c, *, companies=(), check_review=True):
     errs = [f"missing {key}" for key in REQUIRED if not c.get(key)]
     if c.get("slug") and c["_path"].stem != c["slug"]:
         errs.append("file name must match slug")
+    if c.get("status", "research") in ("research", "rewrite", "ready") and (who := dnc_match(c)):
+        errs.append(f"{who} is on the do-not-contact list; skip or delete this record")
     ignored = {"_path", "_modified", "_undo", "_undo_history", "ledger_events"}
     if c.get("status") != "ready":
         ignored.update(("email", "followups"))
@@ -153,7 +163,7 @@ def problems(c, *, companies=(), check_review=True):
 TICK = re.compile(r"^- \[[xX]\] (SENT|FOLLOWUP|REPLIED|CLOSE) (.+?)(?=: |$)")
 
 
-def apply_ticks(companies):
+def apply_ticks(companies, *, deleted_slug=None):
     f = workspace_path("today.md")
     if not f.exists():
         return [], []
@@ -180,7 +190,7 @@ def apply_ticks(companies):
         if fence:
             continue
         m = TICK.match(line)
-        if m:
+        if m and m[2] != deleted_slug:
             ticks.setdefault(m.groups(), raw_line)
     unmatched = sorted({slug for _, slug in ticks if slug not in by_slug})
     if unmatched:
@@ -196,21 +206,27 @@ def apply_ticks(companies):
     return done, pending
 
 
-def followup_due(c):
+def followup_due(c, *, include_future=False):
     days = FOLLOWUP_DAYS
     if c.get("status") != "sent" or not c.get("sent_on"):
+        return None
+    entries = do_not_contact()
+    latest = next((e for e in reversed(c.get("ledger_events", [])) if e["kind"] == "SENT"), {})
+    if dnc_match(c, entries=entries) or contact_blocked(
+            {"name": latest.get("person"), "email": latest.get("address")}, entries):
         return None
     n = len(c.get("followups_sent", []))
     if n >= len(days):
         return None
     due = dt.date.fromisoformat(c["sent_on"]) + dt.timedelta(days=days[n])
-    return (n, due) if due <= dt.date.today() else None
+    return (n, due) if include_future or due <= dt.date.today() else None
 
 
 def note_feedback(line):
     path = workspace_path("feedback.md")
     head = "# What I've told internzero\n\nEvery run reads this. Edit freely.\n\n"
     text = path.read_text(encoding="utf-8") if path.exists() else head
+    line = " ".join(line.splitlines())
     workspace_write(path, text + f"- {dt.date.today().isoformat()}: {line}\n")
 
 
@@ -306,6 +322,8 @@ def undo_legacy_reply(c):
 
 def apply_action(c, kind, note="", *, companies=None, sent_date=None):
     """Record an action the student already took; never deliver a note."""
+    if c.get("purged_on"):
+        return False
     if companies is None and kind in ("READY", "SENT", "UNDO"):
         companies = load()
     if kind == "UNDO":
@@ -419,9 +437,179 @@ def apply_action(c, kind, note="", *, companies=None, sent_date=None):
 def next_contact(c):
     contacts = c.get("contacts") or []
     bounced = {contact_address(p) for p in contacts if p.get("bounced") and contact_address(p)}
-    return next((p for p in contacts[1:] if not p.get("bounced")
+    entries = do_not_contact()
+    return next((p for p in contacts[1:] if not p.get("bounced") and not dnc_match(c, p, entries)
                  and p.get("deliverability") != "invalid" and p.get("name") != contacts[0].get("name")
                  and contact_address(p) not in bounced), None)
+
+
+def dnc_key(text):
+    return " ".join((text or "").casefold().split())
+
+
+def dnc_entry(line):
+    return dnc_key(re.sub(r"^\s*[-*]\s+", "", line))
+
+
+def do_not_contact():
+    path = workspace_path(DNC_FILE)
+    if not path.exists():
+        return set()
+    return {entry for line in path.read_text(encoding="utf-8").splitlines()
+            if (entry := dnc_entry(line)) and not entry.startswith("#")}
+
+
+def add_do_not_contact(entry):
+    entry = " ".join(entry.split())
+    if not entry or entry.startswith("#") or dnc_entry(entry) != dnc_key(entry):
+        sys.exit("usage: build.py block <address|domain|company|name>")
+    path = workspace_path(DNC_FILE)
+    if dnc_key(entry) in do_not_contact():
+        return False
+    text = path.read_text(encoding="utf-8") if path.exists() else "# Do not contact\n"
+    workspace_write(path, text + ("" if text.endswith("\n") else "\n") + f"- {entry}\n")
+    return True
+
+
+def domain_blocked(domain, entries):
+    domain = (domain or "").casefold().rstrip(".")
+    return bool(domain) and any(domain == entry or domain.endswith("." + entry)
+                                for entry in (e.removeprefix("@").rstrip(".") for e in entries))
+
+
+def contact_blocked(person, entries):
+    address = dnc_key(person.get("email"))
+    return (address in entries or dnc_key(person.get("name")) in entries
+            or domain_blocked(address.rpartition("@")[2], entries))
+
+
+def dnc_match(c, person=None, entries=None):
+    entries = do_not_contact() if entries is None else entries
+    if not entries:
+        return None
+    website = (c.get("website") or "").strip()
+    try:
+        host = urlsplit(website if "://" in website else "//" + website).hostname
+    except ValueError:
+        host = None
+    if {dnc_key(c.get("company")), dnc_key(c.get("slug"))} & entries or domain_blocked(host, entries):
+        return "company"
+    if person is None:
+        person = (c.get("contacts") or [{}])[0]
+    return "contact" if contact_blocked(person, entries) else None
+
+
+def remove_feedback(companies):
+    names = {c.get("company") or c.get("slug") for c in companies} - {None, ""}
+    if not names:
+        return
+    path = workspace_path("feedback.md")
+    if not path.is_file():
+        return
+    original = path.read_text(encoding="utf-8")
+    kept = []
+    for line in original.splitlines(keepends=True):
+        match = re.match(r"^- \d{4}-\d{2}-\d{2}: (?:Skipped|Asked to rewrite) (.*)$", line)
+        if not match or not any(match[1] == name or match[1].startswith(name + ": ") for name in names):
+            kept.append(line)
+    if (text := "".join(kept)) != original:
+        workspace_write(path, text)
+
+
+def delete_record(slug):
+    if not slug or Path(slug).name != slug or "\\" in slug or slug.startswith("-") or slug in (".", ".."):
+        sys.exit("usage: build.py delete <slug> | build.py delete --all --yes")
+    directory = workspace_path(".") / "companies"
+    path = directory / f"{slug}.json"
+    if directory.is_symlink() or path.is_symlink():
+        sys.exit("refusing to delete a symlinked company record")
+    if not workspace_path(path).is_file():
+        return False
+    try:
+        name = json.loads(path.read_text(encoding="utf-8")).get("company")
+    except (AttributeError, ValueError):
+        name = None
+    remove_feedback([{"company": name, "slug": slug}])
+    path.unlink()
+    return True
+
+
+def delete_everything():
+    root = workspace_path(".")
+    if not root.exists():
+        return []
+    if (root / DNC_FILE).is_symlink():
+        sys.exit(f"refusing to delete the workspace while {DNC_FILE} is a symlink")
+    items = [p for p in sorted(root.iterdir()) if p.name != DNC_FILE]
+    for path, directories, files in os.walk(root, followlinks=False):
+        if ".git" in directories or ".git" in files:
+            sys.exit(f"refusing to delete a workspace containing a Git repository: {path}")
+    for item in items:
+        if not item.is_symlink() and item.is_dir():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+    return [p.name for p in items]
+
+
+def retain_days():
+    try:
+        days = int(config().get("retain_days", RETAIN_DAYS))
+    except (TypeError, ValueError, OverflowError):
+        return RETAIN_DAYS
+    return max(30, days)
+
+
+def last_activity(c):
+    dates = [dt.date.fromtimestamp(c["_modified"] / 1_000_000_000)]
+    values = [c.get(key) for key in ("sent_on", "replied_on", "ready_on")]
+    values += list(c.get("followups_sent") or []) + [e.get("date") for e in c.get("ledger_events") or []]
+    for value in values:
+        try:
+            dates.append(dt.date.fromisoformat(str(value)[:10]))
+        except ValueError:
+            pass
+    return max(dates)
+
+
+def purged_record(c, today):
+    history = c["ledger_events"] if "ledger_events" in c else legacy_events(c)
+    people = {}
+    events = []
+    for event in history:
+        kept = {k: event[k] for k in ("kind", "date", "signal", "proof_rung", "send_index") if k in event}
+        person = event.get("person")
+        if person and not is_team_address(event.get("address")):
+            kept["person"] = people.setdefault(person, f"person-{len(people) + 1}")
+        events.append(kept)
+    out = {k: c[k] for k in ("slug", "company", "website", "hq", "stage", "sent_on", "replied_on", "_path")
+           if k in c}
+    out.update(sources=[c["website"]] if c.get("website") else [],
+               status="skipped" if c.get("status") == "skipped" else "closed",
+               ledger_events=events, purged_on=today.isoformat())
+    if (c.get("signal") or {}).get("type"):
+        out["signal"] = {"type": c["signal"]["type"]}
+    return out
+
+
+def purge_old(companies, today=None):
+    today = today or dt.date.today()
+    days = retain_days()
+    expired = []
+    for index, c in enumerate(companies):
+        if c.get("purged_on") or (today - last_activity(c)).days < days:
+            continue
+        companies[index] = purged_record(c, today)
+        save(companies[index])
+        expired.append(c)
+    remove_feedback(expired)
+    removed = [c.get("slug") or c["_path"].stem for c in expired]
+    export = workspace_path("Connections.csv")
+    if export.is_file() and (today - dt.date.fromtimestamp(export.stat().st_mtime)).days >= days:
+        (workspace_path(".") / "Connections.csv").unlink()
+        removed.append("Connections.csv")
+    if removed:
+        print(f"removed personal data untouched for {days} days: " + ", ".join(removed))
 
 
 # ---------- pipeline.csv + today.md ----------
@@ -455,7 +643,9 @@ def block(text):
 
 def write_today(companies, *, valid=None, pending=()):
     eligible = valid if valid is not None else [c for c in companies if not problems(c, companies=companies)]
-    ready = sorted([c for c in eligible if c.get("status") == "ready"], key=queue_order)
+    entries = do_not_contact()
+    ready = sorted([c for c in eligible if c.get("status") == "ready" and not dnc_match(c, entries=entries)],
+                   key=queue_order)
     limit = max(0, min(10, int(config().get("daily_limit", 5))))
     today = dt.date.today().isoformat()
     recorded_today = sum(c.get("sent_on") == today for c in companies)
@@ -495,6 +685,8 @@ def write_today(companies, *, valid=None, pending=()):
         L += [f"### {c['company']}", "", f"{c.get('one_liner', '')}  ",
               f"Stage: {c['stage']} · HQ: {c['hq']} · [site]({c['website']})", ""]
         for p in c["contacts"]:
+            if dnc_match(c, p, entries):
+                continue
             L.append(f"- **{p['name']}**, {p['title']}: `{p.get('email') or 'no email found'}` "
                      f"({p.get('deliverability', 'unchecked')}"
                      f"{': ' + p['deliverability_note'] if p.get('deliverability_note') else ''})"
@@ -533,7 +725,7 @@ def valid_records(companies, *, recheck_ready=False, persist=True):
     valid = []
     for c in companies:
         errors = problems(c, companies=history)
-        if errors and c.get("status") == "ready" and (recheck_ready or not has_approved_review(c)):
+        if errors and c.get("status") == "ready" and (recheck_ready or not has_approved_review(c) or dnc_match(c)):
             action = "returned to draft" if persist else "would return to draft"
             print(f"{c['_path'].name}: {action}: " + "; ".join(errors))
             if persist:
@@ -549,9 +741,46 @@ def valid_records(companies, *, recheck_ready=False, persist=True):
     return valid
 
 
+def write_outputs(companies, *, pending=(), recheck_ready=False):
+    valid = valid_records(companies, recheck_ready=recheck_ready)
+    write_pipeline(valid)
+    write_today(companies, valid=valid, pending=pending)
+    return len(valid)
+
+
 def main():
     if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
         print(__doc__.strip())
+        return
+    if sys.argv[1:2] == ["block"]:
+        entry = " ".join(sys.argv[2:])
+        added = add_do_not_contact(entry)
+        print("added to do-not-contact" if added else "already on do-not-contact")
+        companies = load()
+        recorded, pending = apply_ticks(companies)
+        for action in recorded:
+            print("recorded", action)
+        write_outputs(companies, pending=pending)
+        return
+    if sys.argv[1:2] == ["delete"]:
+        args = sys.argv[2:]
+        if args == ["--all", "--yes"]:
+            removed = delete_everything()
+            print("deleted: " + (", ".join(removed) if removed else "nothing to delete"))
+            if (workspace_path(".") / DNC_FILE).is_file():
+                print(f"kept {DNC_FILE} so listed contacts stay blocked")
+            return
+        if len(args) != 1:
+            sys.exit("usage: build.py delete <slug> | build.py delete --all --yes")
+        slug = args[0]
+        if not delete_record(slug):
+            sys.exit(f"no company {slug}")
+        companies = load()
+        recorded, pending = apply_ticks(companies, deleted_slug=slug)
+        for action in recorded:
+            print("recorded", action)
+        write_outputs(companies, pending=pending)
+        print(f"deleted {slug}")
         return
     if sys.argv[1:2] == ["review"]:
         if len(sys.argv) != 4 or sys.argv[3] not in ("yes", "no", "leaning no"):
@@ -568,9 +797,11 @@ def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
         slug, kind = sys.argv[2], sys.argv[3].upper()
-        c = next((company for company in companies if company.get("slug") == slug), None)
-        if not c:
-            sys.exit(f"no company {sys.argv[2]}")
+        index = next((i for i, company in enumerate(companies) if company.get("slug") == slug), None)
+        if index is None:
+            sys.exit(f"no company {slug}")
+        purge_old(companies)
+        c = companies[index]
         recorded, pending = apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
@@ -582,18 +813,14 @@ def main():
             print(f"nothing to change ({c.get('company') or slug} is {c.get('status', 'research')})")
         else:
             msg = f"recorded: {c.get('company') or slug} is now {c.get('status')}"
-            days = FOLLOWUP_DAYS
-            n = len(c.get("followups_sent", []))
-            if c.get("status") == "sent" and n < len(days):
-                due = dt.date.fromisoformat(c["sent_on"]) + dt.timedelta(days=days[n])
+            if (followup := followup_due(c, include_future=True)) is not None:
+                n, due = followup
                 msg += f"; follow-up {n + 1} due {due:%a %b %d} if no reply"
-            if kind == "BOUNCED":
+            if kind == "BOUNCED" and dnc_match(c, {}) != "company":
                 person = next_contact(c)
                 msg += f"; next contact: {person['name']}" if person else "; research another contact"
             print(msg)
-        valid = valid_records(companies)
-        write_pipeline(valid)
-        write_today(companies, valid=valid, pending=pending)
+        write_outputs(companies, pending=pending)
         if kind == "READY" and not ok:
             sys.exit(1)
         return
@@ -605,13 +832,12 @@ def main():
         if len(valid_records(companies, persist=False)) != len(companies):
             sys.exit(1)
         return
+    purge_old(companies)
     recorded, pending = apply_ticks(companies)
     for d in recorded:
         print("recorded", d)
-    valid = valid_records(companies, recheck_ready="--recheck-ready" in sys.argv)
-    write_pipeline(valid)
-    write_today(companies, valid=valid, pending=pending)
-    print(f"{len(valid)} companies · today.md written")
+    count = write_outputs(companies, pending=pending, recheck_ready="--recheck-ready" in sys.argv)
+    print(f"{count} companies · today.md written")
 
 
 if __name__ == "__main__":
