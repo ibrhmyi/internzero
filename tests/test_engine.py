@@ -199,6 +199,21 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(saved["status"], "closed")
         self.assertEqual([e["kind"] for e in saved["ledger_events"]], ["SENT", "REPLIED"])
 
+    def test_block_records_checked_followup_without_scheduling_another(self):
+        company = self.record("acme")
+        address = company["contacts"][0]["email"]
+        self.assertTrue(build.apply_action(company, "SENT", sent_date=dt.date.fromisoformat(days_ago(12))))
+        self.build_cli()
+        queue = self.root / "today.md"
+        unchecked = "- [ ] FOLLOWUP acme"
+        self.assertIn(unchecked, queue.read_text())
+        build.workspace_write("today.md", queue.read_text().replace(unchecked, "- [x] FOLLOWUP acme"))
+        self.build_cli("block", address)
+        saved, = build.load()
+        self.assertEqual([e["kind"] for e in saved["ledger_events"]], ["SENT", "FOLLOWUP"])
+        self.assertNotIn("FOLLOWUP acme", queue.read_text())
+        self.assertIsNone(build.followup_due(saved))
+
     def test_bounce_excludes_blocked_backup_and_never_suggests_company_opt_out(self):
         company = self.record("acme")
         company["contacts"] += [

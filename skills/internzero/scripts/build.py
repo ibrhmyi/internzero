@@ -200,21 +200,22 @@ def apply_ticks(companies, *, deleted_slug=None):
     for (kind, slug), line in ticks.items():
         if slug not in by_slug:
             pending.append(line)
-        elif apply_action(by_slug[slug], kind, companies=companies,
+        elif apply_action(by_slug[slug], kind, companies=companies, checked=True,
                           sent_date=queue_date if kind == "SENT" else None):
             done.append(f"{kind} {slug}")
     return done, pending
 
 
-def followup_due(c, *, include_future=False):
+def followup_due(c, *, include_future=False, check_suppression=True):
     days = FOLLOWUP_DAYS
     if c.get("status") != "sent" or not c.get("sent_on"):
         return None
-    entries = do_not_contact()
-    latest = next((e for e in reversed(c.get("ledger_events", [])) if e["kind"] == "SENT"), {})
-    if dnc_match(c, entries=entries) or contact_blocked(
-            {"name": latest.get("person"), "email": latest.get("address")}, entries):
-        return None
+    if check_suppression:
+        entries = do_not_contact()
+        latest = next((e for e in reversed(c.get("ledger_events", [])) if e["kind"] == "SENT"), {})
+        if dnc_match(c, entries=entries) or contact_blocked(
+                {"name": latest.get("person"), "email": latest.get("address")}, entries):
+            return None
     n = len(c.get("followups_sent", []))
     if n >= len(days):
         return None
@@ -320,7 +321,7 @@ def undo_legacy_reply(c):
     c["status"] = status
 
 
-def apply_action(c, kind, note="", *, companies=None, sent_date=None):
+def apply_action(c, kind, note="", *, companies=None, sent_date=None, checked=False):
     """Record an action the student already took; never deliver a note."""
     if c.get("purged_on"):
         return False
@@ -395,7 +396,7 @@ def apply_action(c, kind, note="", *, companies=None, sent_date=None):
         c.pop("ready_before", None)
         c.pop("followups_sent", None)
         c.pop("replied_on", None)
-    elif kind == "FOLLOWUP" and followup_due(c):
+    elif kind == "FOLLOWUP" and followup_due(c, check_suppression=not checked):
         c.setdefault("followups_sent", []).append(today)
     elif kind == "BOUNCED" and c.get("status") == "sent" and c.get("contacts"):
         previous["contacts"] = [deepcopy(c["contacts"][0])]
