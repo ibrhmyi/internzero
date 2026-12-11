@@ -111,9 +111,13 @@ def eu_recipient(record):
                if isinstance(value, str))
 
 
+SOURCE_CLAUSE = re.compile(r"[,;]\s*(?:and|but|so|though|while|because)\b")
+
+
 def is_source_line(text):
     text = normalized(text)
-    return bool(SOURCE_LINE.match(text)) and not has_student_claim(text)
+    return bool(SOURCE_LINE.match(text)) and not has_student_claim(text) \
+        and not IDEA_CLAIM.search(text) and not SOURCE_CLAUSE.search(text)
 
 
 SENTENCE_SPACE = re.compile(r"(?<=[.!?])\s+")

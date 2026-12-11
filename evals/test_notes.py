@@ -393,11 +393,15 @@ class GateLoopholes(unittest.TestCase):
         self.assertEqual(self.note("I could add a replay example.", hq="Paris, France", eu_recipient=False), [])
 
     def test_eu_source_line_cannot_hide_student_claims_or_trigger_similarity(self):
-        smuggled = "I found your address on your team page after I built a parser."
-        self.assertEqual(
-            self.note(f"I could add a replay example. {smuggled}", hq="Berlin, Germany"),
-            ["claim without company or profile evidence", "EU recipient needs one line on where the address came from"],
-        )
+        for smuggled in ("I found your address on your team page after I built a parser.",
+                         "I found your address on the team page, and your CLI loses 40% of queries.",
+                         "I found your address on the team page and your CLI is 3x slower."):
+            with self.subTest(smuggled=smuggled):
+                self.assertEqual(
+                    self.note(f"I could add a replay example. {smuggled}", hq="Berlin, Germany"),
+                    ["claim without company or profile evidence",
+                     "EU recipient needs one line on where the address came from"],
+                )
         source_line = "I found your email address on the company's public team page."
         prior = {"company": "Quill", "subject": "Job retries", "ready_on": "2026-08-01",
                  "body": f"Quill lists retries by job. {source_line} Can we chat for 15 minutes this week?"}
