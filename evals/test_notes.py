@@ -382,10 +382,14 @@ class GateLoopholes(unittest.TestCase):
                     self.note("I could add a replay example. I found your address on the Orbit about page.", **extra),
                     [],
                 )
-        self.assertEqual(
-            self.note("I could add a replay example. I found your email on the Orbit team page.", hq="Berlin, Germany"),
-            [],
-        )
+        for disclosure in ("I found your email on the Orbit team page.",
+                           "I inferred your address from Orbit's published email format.",
+                           "I guessed your address from Orbit's domain."):
+            with self.subTest(disclosure=disclosure):
+                self.assertEqual(
+                    self.note(f"I could add a replay example. {disclosure}", hq="Berlin, Germany"),
+                    [],
+                )
         self.assertEqual(self.note("I could add a replay example.", hq="Paris, France", eu_recipient=False), [])
 
     def test_eu_source_line_cannot_hide_student_claims_or_trigger_similarity(self):

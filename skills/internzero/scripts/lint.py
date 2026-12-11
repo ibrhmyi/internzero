@@ -83,7 +83,7 @@ EU_PLACES = (
     "warsaw", "zagreb",
 )
 EU_PLACE = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_PLACES)) + r")(?!\w)")
-SOURCE_LINE = re.compile(r"^(?:i )?(?:found|saw|got) your (?:email(?: address)?|address) (?:on|in|from|via|through|at) ")
+SOURCE_LINE = re.compile(r"^(?:i )?(?:found|saw|got|inferred|guessed) your (?:email(?: address)?|address) (?:on|in|from|via|through|at) ")
 
 
 def normalized(text):
