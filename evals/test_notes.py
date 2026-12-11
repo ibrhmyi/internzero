@@ -374,6 +374,7 @@ class GateLoopholes(unittest.TestCase):
     def test_eu_recipient_requires_address_source_line(self):
         error = "EU recipient needs one line on where the address came from"
         for extra in ({"hq": "Berlin, Germany"}, {"hq": "Oslo, Norway"}, {"hq": "München, Deutschland"},
+                      {"hq": "Milan, MI, IT"},
                       {"hq": "San Francisco", "contacts": [{"location": "Paris, France"}]},
                       {"hq": "San Francisco", "eu_recipient": True}):
             with self.subTest(extra=extra):

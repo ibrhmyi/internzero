@@ -89,6 +89,7 @@ EU_CITIES = (
     "warsaw", "warszawa", "zagreb",
 )
 EU_COUNTRY = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_COUNTRIES)) + r")(?!\w)")
+EU_COUNTRY_CODE = re.compile(r",\s*(?:AT|BE|BG|HR|CY|CZ|DK|EE|FI|FR|DE|GR|HU|IE|IT|LV|LT|LU|MT|NL|PL|PT|RO|SK|SI|ES|SE|IS|LI|NO)(?!\w)")
 EU_CITY = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_CITIES)) + r")(?!\w)")
 NON_EU_PLACE = re.compile(
     r"(?<!\w)(?:usa|u\.s\.a?\.?|united states|canada|uk|united kingdom|australia|india|japan|singapore|"
@@ -116,7 +117,8 @@ def is_idea(text):
 
 def is_eu_location(value):
     text = normalized(value)
-    return bool(EU_COUNTRY.search(text) or (EU_CITY.search(text) and not NON_EU_PLACE.search(text)))
+    return bool(EU_COUNTRY.search(text) or EU_COUNTRY_CODE.search(value)
+                or (EU_CITY.search(text) and not NON_EU_PLACE.search(text)))
 
 
 def eu_recipient(record):
