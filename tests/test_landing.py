@@ -16,12 +16,17 @@ class LandingParser(HTMLParser):
         super().__init__()
         self.fields = {}
         self.links = []
+        self.ids = []
+        self.label_targets = []
         self.capture = None
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         field = attrs.get("id", "")
+        if field:
+            self.ids.append(field)
+        self.label_targets.extend(attrs.get("aria-labelledby", "").split())
         if field in {"before-subject", "before-body", "after-subject", "after-body", "install-command"}:
             self.capture = (tag, field)
             self.fields[field] = ""
@@ -76,6 +81,12 @@ class LandingTest(unittest.TestCase):
             self.assertIn("https://github.com/ibrhmyi/internzero" + path, self.page.links)
         # Parent-relative repo files are not published under the docs Pages root.
         self.assertFalse(any(link.startswith("../") for link in self.page.links))
+
+    def test_accessible_labels_reference_existing_unique_ids(self):
+        self.assertEqual(len(self.page.ids), len(set(self.page.ids)))
+        for target in self.page.label_targets:
+            with self.subTest(target=target):
+                self.assertIn(target, self.page.ids)
 
 
 if __name__ == "__main__":
