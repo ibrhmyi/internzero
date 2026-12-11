@@ -19,6 +19,9 @@ def evaluate(case):
             "company_details": [{"text": case["detail"], "url": case.get("source", SOURCE)}],
         },
     }
+    for key in ("hq", "contacts", "eu_recipient"):
+        if key in case:
+            record[key] = case[key]
     record["email"].update(case.get("proof", {}))
     others = []
     for note in case.get("others", []):
@@ -296,3 +299,105 @@ class NoteFixtures(unittest.TestCase):
                 changed = {**case, **{key: case[key].replace("I recently built", assertion)
                                       for key in ("body", "profile")}}
                 self.assertEqual(evaluate(changed), case["expected"])
+
+
+class GateLoopholes(unittest.TestCase):
+    """Notes that once slipped through the gate, and product notes that must keep passing."""
+
+    DETAIL = "Orbit's CLI saves failing queries as fixtures."
+    ASK = "Could we talk for 15 minutes this week?"
+
+    def note(self, middle, *, detail=None, subject="Query fixtures", tail="", **extra):
+        detail = detail or self.DETAIL
+        return evaluate({"subject": subject, "detail": detail,
+                         "body": f"{detail} {middle}\n\n{self.ASK}{tail}".replace("  ", " "), **extra})
+
+    def test_ideas_cannot_carry_unsourced_figures_criticism_or_self_praise(self):
+        claim = ["claim without company or profile evidence"]
+        for idea in ("I could fix the crash that hits 40% of your users at checkout.",
+                     "I could cut your bill by $2k a month.",
+                     "I could make the CLI 3x faster.",
+                     "I could fix your broken onboarding.",
+                     "I could clean up the confusing setup guide.",
+                     "I'd be a strong addition to the team.",
+                     "I would bring a lot of energy to this."):
+            with self.subTest(idea=idea):
+                self.assertEqual(self.note(idea), claim)
+
+    def test_funding_and_congratulation_openers_fail_without_the_word_congrats(self):
+        cases = {
+            "You just raised a $4M seed round led by Example Ventures.": ["funding opener"],
+            "Orbit closed a funding round last week.": ["funding opener"],
+            "Orbit is fundraising for its next stage.": ["funding opener"],
+            "Orbit raised $500k last week.": ["funding opener"],
+            "Congrats on the $4M from Example Ventures.": ["funding congratulation opener"],
+            "Congratulations on the Orbit launch.": ["congratulation opener"],
+        }
+        for opener, expected in cases.items():
+            with self.subTest(opener=opener):
+                self.assertEqual(self.note("I could add a replay example.", detail=opener), expected)
+
+    def test_forwarded_thread_subjects_are_fake(self):
+        for subject in ("Fwd: Query fixtures", "FW: Query fixtures", "Re[2]: Query fixtures",
+                        "Re(2): Query fixtures", "AW: Query fixtures"):
+            with self.subTest(subject=subject):
+                self.assertEqual(self.note("I could add a replay example.", subject=subject),
+                                 ["fake reply or forward subject"])
+
+    def test_extended_stock_phrases_are_banned(self):
+        for phrase in ("I wanted to reach out", "hope this email finds you", "hope you're doing well",
+                       "I'm a fast learner", "a great fit", "I know you're busy", "I would love to connect"):
+            with self.subTest(phrase=phrase):
+                errors = self.note(f"I could add a replay example, {phrase}.")
+                self.assertTrue(errors and errors[0].startswith("banned phrasing: "), errors)
+
+    def test_an_imperative_request_counts_as_a_second_ask(self):
+        for extra in (" Also send me the repo.", " Please share a fixture.", " Feel free to forward this."):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.note("I could add a replay example.", tail=extra),
+                                 ["note needs exactly one ask"])
+
+    def test_ordinary_product_details_and_ideas_still_pass(self):
+        cases = (
+            ("Orbit raises a clear error when a query times out.", "I could add a timeout example."),
+            ("Orbit cuts the round trip to the database.", "I could add a latency sample."),
+            ("Orbit costs $20 per seat for small teams.", "I could write a pricing calculator."),
+            ("Orbit gives investors a dashboard of portfolio metrics.", "I could add a sample portfolio."),
+            (self.DETAIL, "I could write a 20-line script that replays a fixture."),
+            (self.DETAIL, "I'd sketch a dashboard for fixture runs."),
+            (self.DETAIL, "I could build a seed script for the demo database."),
+        )
+        for detail, idea in cases:
+            with self.subTest(detail=detail, idea=idea):
+                self.assertEqual(self.note(idea, detail=detail), [])
+
+    def test_eu_recipient_requires_address_source_line(self):
+        error = "EU recipient needs one line on where the address came from"
+        for extra in ({"hq": "Berlin, Germany"}, {"hq": "Oslo, Norway"},
+                      {"hq": "San Francisco", "contacts": [{"location": "Paris, France"}]},
+                      {"hq": "San Francisco", "eu_recipient": True}):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.note("I could add a replay example.", **extra), [error])
+                self.assertEqual(
+                    self.note("I could add a replay example. I found your address on the Orbit about page.", **extra),
+                    [],
+                )
+        self.assertEqual(
+            self.note("I could add a replay example. I found your email on the Orbit team page.", hq="Berlin, Germany"),
+            [],
+        )
+        self.assertEqual(self.note("I could add a replay example.", hq="Paris, France", eu_recipient=False), [])
+
+    def test_eu_source_line_cannot_hide_student_claims_or_trigger_similarity(self):
+        smuggled = "I found your address on your team page after I built a parser."
+        self.assertEqual(
+            self.note(f"I could add a replay example. {smuggled}", hq="Berlin, Germany"),
+            ["claim without company or profile evidence", "EU recipient needs one line on where the address came from"],
+        )
+        source_line = "I found your email address on the company's public team page."
+        prior = {"company": "Quill", "subject": "Job retries", "ready_on": "2026-08-01",
+                 "body": f"Quill lists retries by job. {source_line} Can we chat for 15 minutes this week?"}
+        self.assertEqual(
+            self.note(f"I could add a replay example. {source_line}", hq="Berlin, Germany", others=[prior]),
+            [],
+        )
