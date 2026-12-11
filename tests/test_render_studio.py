@@ -107,6 +107,27 @@ class StudioTest(unittest.TestCase):
         self.assertIn("Follow-ups complete · no further note", html)
         self.assertNotIn("mailto:", html)
 
+    def test_follow_up_cites_only_its_own_validated_link(self):
+        record = self.companies[-2]
+        opener_source = record["email"]["company_details"][0]["url"]
+        followup_source = "https://example.org/cold-run-report"
+        record["sources"].append(followup_source)
+        self.assertNotIn('class="citations"', studio.render([record]))
+
+        record["followups"] = [f"One idea is to compare the report against {followup_source}."]
+        html = studio.render([record])
+        self.assertIn('<article class="draft" data-status="FOLLOW-UP"', html)
+        self.assertIn(f'href="{followup_source}" target="_blank" rel="noopener noreferrer">Follow-up source</a>', html)
+        self.assertNotIn(opener_source, [item["href"] for item in Links(html).links])
+
+        artifact = "https://example.org/offline-replay"
+        record["followups"] = [f"I built an offline replay. {artifact}"]
+        record["followup_proof"] = {"1": {"proof_rung": 2, "artifact_url": artifact,
+                                          "artifact_check": {"url": artifact, "working": True}}}
+        html = studio.render([record])
+        self.assertIn(f'href="{artifact}" target="_blank" rel="noopener noreferrer">Checked artifact</a>', html)
+        self.assertNotIn(opener_source, [item["href"] for item in Links(html).links])
+
     def test_compose_links_encode_fields_and_html_escapes_workspace_text(self):
         subject = "A & B # café? bcc=not-a-header"
         body = "Hi!\n\n<svg onload=\"alert(1)\"></svg>\nA + B"

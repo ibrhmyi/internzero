@@ -92,14 +92,15 @@ def card_records(companies):
             drafts = c.get("followups") or []
             if due.isoformat() <= today:
                 text = drafts[index] if index < len(drafts) else ""
+                note = subject + "\n" + text
                 proof = (c.get("followup_proof") or {}).get(str(index + 1), {})
                 if (text.strip() and subject.strip() and not any(char in subject for char in "\r\n\x00")
                         and not re.match(r"^\s*re\s*:", subject, re.I)
-                        and not lint.MARKUP.search(subject + "\n" + text) and len(text.split()) <= lint.MAX_WORDS
-                        and not lint.proof_problems(proof, subject + "\n" + text, c.get("sources", []))
+                        and not lint.MARKUP.search(note) and len(text.split()) <= lint.MAX_WORDS
+                        and not lint.proof_problems(proof, note, c.get("sources", []))
                         and not build.problems(c, companies=companies)):
                     cards.append(("FOLLOW-UP", c, person, subject, text, proof.get("proof_rung", 1),
-                                  f"Follow-up {index + 1} · due {due:%b %d}"))
+                                  f"Follow-up {index + 1} · due {due:%b %d}", lint.note_links(note)))
                     continue
                 label = "Due · no eligible follow-up draft"
             else:
@@ -123,12 +124,17 @@ def draft_links(address, subject, body):
     return mail, gmail
 
 
-def draft_card(status, record, person, subject, body, rung, detail):
+def draft_card(status, record, person, subject, body, rung, detail, followup_links=()):
     address = build.contact_address(person)
     source = link(person["deliverability_source"], "Address source")
-    details = (record.get("email") or {}).get("company_details", [])
-    urls = dict.fromkeys(item["url"] for item in details if build.public_url(item.get("url", "")))
-    citations = " · ".join(link(url, f"Company source {i}") for i, url in enumerate(urls, 1))
+    if status == "FOLLOW-UP":
+        citations = " · ".join(link(url, "Checked artifact" if rung in (2, 3) else "Follow-up source")
+                               for url in followup_links)
+    else:
+        details = (record.get("email") or {}).get("company_details", [])
+        urls = dict.fromkeys(item["url"] for item in details if build.public_url(item.get("url", "")))
+        citations = " · ".join(link(url, f"Company source {i}") for i, url in enumerate(urls, 1))
+    citation_line = f'    <div class="citations">{citations}</div>\n' if citations else ""
     badge = f"Rung {rung} · {RUNGS[rung]}" if type(rung) is int and rung in RUNGS else "Proof not recorded"
     actions = ""
     if status != "WAITING":
@@ -147,8 +153,7 @@ def draft_card(status, record, person, subject, body, rung, detail):
     <div class="eyebrow">{"Saved first note" if status == "WAITING" else "Subject"}</div>
     <div class="subject">{escape(subject)}</div>
     <p class="body">{escape(body)}</p>
-    {f'<div class="citations">{citations}</div>' if citations else ''}
-  </section>
+{citation_line}  </section>
 {f'  {actions}' if actions else ''}</article>"""
 
 
