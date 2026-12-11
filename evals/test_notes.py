@@ -373,7 +373,7 @@ class GateLoopholes(unittest.TestCase):
 
     def test_eu_recipient_requires_address_source_line(self):
         error = "EU recipient needs one line on where the address came from"
-        for extra in ({"hq": "Berlin, Germany"}, {"hq": "Oslo, Norway"},
+        for extra in ({"hq": "Berlin, Germany"}, {"hq": "Oslo, Norway"}, {"hq": "München, Deutschland"},
                       {"hq": "San Francisco", "contacts": [{"location": "Paris, France"}]},
                       {"hq": "San Francisco", "eu_recipient": True}):
             with self.subTest(extra=extra):
@@ -390,7 +390,10 @@ class GateLoopholes(unittest.TestCase):
                     self.note(f"I could add a replay example. {disclosure}", hq="Berlin, Germany"),
                     [],
                 )
-        self.assertEqual(self.note("I could add a replay example.", hq="Paris, France", eu_recipient=False), [])
+        for non_eu in ({"hq": "Dublin, California, USA"}, {"hq": "Paris, TX"},
+                       {"hq": "Paris, France", "eu_recipient": False}):
+            with self.subTest(non_eu=non_eu):
+                self.assertEqual(self.note("I could add a replay example.", **non_eu), [])
 
     def test_eu_source_line_cannot_hide_student_claims_or_trigger_similarity(self):
         for smuggled in ("I found your address on your team page after I built a parser.",

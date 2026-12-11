@@ -72,17 +72,30 @@ MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)
 WORD = re.compile(r"[\w]+(?:'[\w]+)?")
 # GDPR covers professional outreach, so EU/EEA recipients get one line on where the address came from.
-EU_PLACES = (
-    "eu", "eea", "european union", "austria", "belgium", "bulgaria", "croatia", "cyprus", "czechia", "czech republic",
-    "denmark", "estonia", "finland", "france", "germany", "greece", "hungary", "ireland", "italy", "latvia",
-    "lithuania", "luxembourg", "malta", "netherlands", "poland", "portugal", "romania", "slovakia", "slovenia",
-    "spain", "sweden", "iceland", "liechtenstein", "norway", "amsterdam", "athens", "barcelona", "berlin",
-    "brussels", "bucharest", "budapest", "cologne", "copenhagen", "dublin", "eindhoven", "frankfurt",
-    "gothenburg", "hamburg", "helsinki", "lisbon", "lyon", "madrid", "milan", "munich", "oslo", "paris",
-    "porto", "prague", "riga", "rome", "rotterdam", "sofia", "stockholm", "tallinn", "vienna", "vilnius",
-    "warsaw", "zagreb",
+EU_COUNTRIES = (
+    "eu", "eea", "european union", "austria", "österreich", "belgium", "belgië", "belgique", "bulgaria", "croatia",
+    "hrvatska", "cyprus", "czechia", "czech republic", "česko", "denmark", "danmark", "estonia", "eesti", "finland",
+    "suomi", "france", "germany", "deutschland", "greece", "hungary", "magyarország", "ireland", "éire", "italy",
+    "italia", "latvia", "latvija", "lithuania", "lietuva", "luxembourg", "malta", "netherlands", "nederland",
+    "poland", "polska", "portugal", "romania", "românia", "slovakia", "slovensko", "slovenia", "slovenija",
+    "spain", "españa", "sweden", "sverige", "iceland", "ísland", "liechtenstein", "norway", "norge",
 )
-EU_PLACE = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_PLACES)) + r")(?!\w)")
+EU_CITIES = (
+    "amsterdam", "antwerp", "antwerpen", "athens", "barcelona", "berlin", "brussels", "bruxelles", "brussel",
+    "bucharest", "bucurești", "budapest", "cologne", "köln", "copenhagen", "københavn", "dublin", "eindhoven",
+    "frankfurt", "gothenburg", "göteborg", "hamburg", "helsinki", "krakow", "kraków", "lisbon", "lisboa", "lyon",
+    "madrid", "malmo", "malmö", "milan", "milano", "munich", "münchen", "oslo", "paris", "porto", "prague",
+    "praha", "riga", "rome", "roma", "rotterdam", "sofia", "stockholm", "tallinn", "vienna", "wien", "vilnius",
+    "warsaw", "warszawa", "zagreb",
+)
+EU_COUNTRY = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_COUNTRIES)) + r")(?!\w)")
+EU_CITY = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, EU_CITIES)) + r")(?!\w)")
+NON_EU_PLACE = re.compile(
+    r"(?<!\w)(?:usa|u\.s\.a?\.?|united states|canada|uk|united kingdom|australia|india|japan|singapore|"
+    r"california|texas|ohio|georgia|new york|ontario)(?!\w)|"
+    r",\s*(?:ca|tx|oh|ga|ny|wa|ma|il|co|fl|nc|va|pa|mi|az|or|ut|mn|tn|mo|in|wi|md|nj|ct|nv|ky|sc|al|la|ok|ia|ks|ar|"
+    r"ms|ne|nm|id|hi|me|nh|ri|sd|nd|ak|vt|wy|dc)(?!\w)"
+)
 SOURCE_LINE = re.compile(r"^(?:i )?(?:found|saw|got|inferred|guessed) your (?:email(?: address)?|address) (?:on|in|from|via|through|at) ")
 
 
@@ -101,13 +114,18 @@ def is_idea(text):
         and not IDEA_CLAIM.search(text)
 
 
+def is_eu_location(value):
+    text = normalized(value)
+    return bool(EU_COUNTRY.search(text) or (EU_CITY.search(text) and not NON_EU_PLACE.search(text)))
+
+
 def eu_recipient(record):
     """An explicit eu_recipient flag wins; otherwise look for an EU/EEA place in the HQ or contact location."""
     flag = record.get("eu_recipient")
     if isinstance(flag, bool):
         return flag
     contact = (record.get("contacts") or [{}])[0]
-    return any(EU_PLACE.search(normalized(value)) for value in (record.get("hq"), contact.get("location"))
+    return any(is_eu_location(value) for value in (record.get("hq"), contact.get("location"))
                if isinstance(value, str))
 
 
