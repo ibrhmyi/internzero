@@ -510,9 +510,12 @@ def remove_feedback(companies):
         return
     original = path.read_text(encoding="utf-8")
     kept = []
+    removing = False
     for line in original.splitlines(keepends=True):
         match = re.match(r"^- \d{4}-\d{2}-\d{2}: (?:Skipped|Asked to rewrite) (.*)$", line)
-        if not match or not any(match[1] == name or match[1].startswith(name + ": ") for name in names):
+        if match:
+            removing = any(match[1] == name or match[1].startswith(name + ": ") for name in names)
+        if not removing:
             kept.append(line)
     if (text := "".join(kept)) != original:
         workspace_write(path, text)

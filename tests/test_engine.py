@@ -267,6 +267,19 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(build.do_not_contact(), {"nobody test"})
         self.assertTrue((self.root / "profile.md").exists())
 
+    def test_delete_and_retention_remove_legacy_multiline_feedback(self):
+        before = "# Feedback\n\n- 2025-01-01: Skipped keep-before: Keep first\nKeep continuation\n"
+        after = "- 2025-01-03: Skipped keep-after: Keep last\nKeep another continuation\n"
+        private = ("- 2025-01-02: Asked to rewrite acme: Remove first line\n"
+                   "Remove private second line\n\n- Remove private bullet\n")
+        for command in (("delete", "acme"), ()):
+            with self.subTest(command=command):
+                build.save(self.record("acme"))
+                self.age_file("companies/acme.json", 200)
+                build.workspace_write("feedback.md", before + private + after)
+                self.build_cli(*command)
+                self.assertEqual((self.root / "feedback.md").read_text(), before + after)
+
     def test_delete_all_requires_confirmation_and_keeps_only_dnc(self):
         build.save(self.record("acme"))
         build.add_do_not_contact("nobody@example.org")
