@@ -66,6 +66,7 @@ def main():
     have = {norm(c.get(key)) for c in build.load() for key in ("company", "slug")}
     feedback = build.workspace_path("feedback.md")
     fb = feedback.read_text(encoding="utf-8").lower() if feedback.exists() else ""
+    blocked = build.do_not_contact()
 
     try:
         companies = fetch()
@@ -86,6 +87,12 @@ def main():
             continue
         if norm(c.get("name")) in have or (c.get("name") and c["name"].lower() in fb):
             continue
+        if blocked:
+            url = c.get("url") or ""
+            slug = c.get("slug") or url.rstrip("/").rsplit("/", 1)[-1]
+            if build.dnc_match({"company": c.get("name"), "slug": slug, "website": c.get("website")},
+                               entries=blocked):
+                continue
         text = " ".join([*(c.get("tags") or []), *(c.get("industries") or []), c.get("one_liner") or "",
                          c.get("long_description") or ""]).lower()
         hits = [t for t in tags if re.search(rf"\b{re.escape(t)}\b", text)]
@@ -140,7 +147,8 @@ def main():
             except (OSError, ValueError):
                 info = None
             if info:
-                x["founders"] = [{**f, "source_url": info["yc_url"]} for f in info["founders"]]
+                x["founders"] = [{**f, "source_url": info["yc_url"]} for f in info["founders"]
+                                 if not build.contact_blocked(f, blocked)]
                 x["roles"], x["open_roles"], x["board"] = pick(info["jobs"]), len(info["jobs"]), {"ats": "yc", "token": slug}
                 if x["roles"]:
                     return x
