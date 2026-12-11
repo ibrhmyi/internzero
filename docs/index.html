@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Be intern zero: the first intern at a startup that never posted the role. A free, open-source agent skill for CS students. You always press send.">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>InternZero — The role isn't posted. Start there.</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f6f5ef;
+      --white: #fffefa;
+      --ink: #202c28;
+      --muted: #5d6761;
+      --line: #d8dbd1;
+      --green: #315c46;
+      --pale: #e8eddf;
+      --orange: #be512c;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 28px; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { font: inherit; cursor: pointer; }
+    a { color: inherit; text-underline-offset: 4px; }
+    a:hover { color: var(--green); }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--orange); outline-offset: 5px; }
+    [hidden] { display: none !important; }
+    ::selection { background: #dbe6cd; color: var(--ink); }
+    .wrap { width: min(1200px, calc(100% - 96px)); margin-inline: auto; }
+    .skip-link { position: absolute; top: -80px; left: 20px; z-index: 10; padding: 10px 20px; background: var(--ink); color: white; }
+    .skip-link:focus { top: 12px; }
+    .header { display: flex; align-items: center; justify-content: space-between; height: 105px; border-bottom: 1px solid var(--line); gap: 24px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 23px; letter-spacing: -1.1px; font-weight: 650; text-decoration: none; }
+    .brand-mark { width: 28px; height: 28px; display: inline-grid; grid-template-columns: 1fr 1fr; gap: 3px; transform: rotate(-8deg); }
+    .brand-mark i { background: var(--green); }
+    .brand-mark i:last-child { border: 2px solid var(--green); background: none; }
+    .nav { display: flex; gap: 30px; align-items: center; font-size: 13px; font-weight: 500; }
+    .nav a { text-decoration: none; }
+    .nav .repo { border: 1px solid var(--line); border-radius: 5px; padding: 8px 14px; }
+    .arrow { display: inline-block; margin-left: 6px; }
+    .eyebrow { font: 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 1.5px; }
+    .hero { padding: 70px 0 76px; display: grid; grid-template-columns: 1.04fr 1fr; gap: 72px; align-items: start; }
+    .hero-label { display: flex; align-items: center; gap: 9px; color: var(--green); margin: 0 0 24px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; flex: 0 0 auto; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { font: 400 clamp(60px, 6.9vw, 92px)/1.02 var(--serif); letter-spacing: -4.3px; margin-bottom: 27px; }
+    h1 em { font-weight: 400; color: var(--green); }
+    .intro { max-width: 440px; font-size: 17px; line-height: 1.75; color: var(--muted); margin-bottom: 29px; }
+    .intro strong { color: var(--ink); font-weight: 550; }
+    .install { max-width: 490px; }
+    .install-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); }
+    .install-tabs button { background: none; border: 0; padding: 9px 0 11px; font-size: 12px; color: var(--muted); position: relative; }
+    .install-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 650; }
+    .install-tabs button[aria-selected="true"]::after { content: ""; position: absolute; height: 2px; background: var(--green); bottom: -1px; left: 0; right: 0; }
+    .command-row { display: flex; align-items: center; background: var(--ink); color: var(--white); border-radius: 5px; margin-top: 15px; padding: 16px; gap: 12px; }
+    .command-row code { font: 11px/1.7 var(--mono); flex: 1; white-space: nowrap; }
+    .prompt { color: #b3c697; margin-right: 8px; user-select: none; }
+    .copy { display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; color: #dae2d5; font-size: 11px; padding: 5px 0 5px 8px; min-height: 30px; }
+    .copy svg { width: 14px; height: 14px; }
+    .install-help { color: var(--muted); font-size: 11px; line-height: 1.7; padding-top: 12px; min-height: 57px; }
+    .install-help p { margin-bottom: 0; }
+    .copy-status { min-height: 19px; color: var(--green); font-size: 11px; margin: 0; }
+    .hero-foot { margin: 8px 0 0; color: var(--muted); font: 10px/1.6 var(--mono); }
+    .hero-foot span { margin: 0 8px; color: #7c877c; }
+    .note-stage { position: relative; margin-top: 2px; }
+    .note-stage::before { content: ""; position: absolute; inset: 24px -18px -18px 24px; background-image: radial-gradient(#b5bda9 0.7px, transparent 0.7px); background-size: 7px 7px; z-index: -1; }
+    .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+    .stage-top p { margin: 0; font-size: 12px; color: var(--muted); }
+    .stage-top .eyebrow { color: var(--green); font-size: 10px; }
+    .note-window { background: #e9ecdf; border: 1px solid #cfd6c6; border-radius: 9px; padding: 18px; box-shadow: 0 16px 35px -28px #384a31; }
+    .comparison-tabs { background: #dce2d2; padding: 4px; display: grid; grid-template-columns: 1fr 1fr; border-radius: 5px; margin-bottom: 16px; gap: 3px; }
+    .comparison-tabs button { border: none; background: transparent; color: #4d5b4a; padding: 9px 5px; border-radius: 3px; font-size: 11px; }
+    .comparison-tabs button[aria-selected="true"] { background: var(--white); color: var(--ink); box-shadow: 0 1px 4px #26312215; }
+    .comparison-tabs button span { font: 10px var(--mono); opacity: 0.6; margin-right: 4px; }
+    .letter { background: var(--white); border: 1px solid #d7dbd1; border-radius: 4px; overflow: hidden; }
+    .letter-meta { font-size: 10px; padding: 14px 19px; border-bottom: 1px solid #e7e8e1; color: var(--muted); display: flex; justify-content: space-between; gap: 10px; }
+    .letter-meta b { font-weight: 500; color: var(--ink); }
+    .letter-subject { padding: 17px 19px 0; font-size: 12px; font-weight: 600; margin-bottom: 15px; }
+    .letter-subject small { color: var(--muted); font-size: 10px; font-weight: 400; margin-right: 5px; }
+    .letter-body { padding: 0 19px 17px; font-size: 12px; line-height: 1.8; min-height: 238px; }
+    .letter-body p { margin-bottom: 12px; }
+    .letter-body p:last-child { margin-bottom: 0; }
+    .letter-body mark { background: #f5e6db; color: #8e442c; padding: 2px 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    .gate { padding: 17px 2px 0; min-height: 115px; font-size: 11px; }
+    .gate-heading { display: flex; gap: 7px; align-items: center; font-weight: 650; color: var(--green); margin-bottom: 8px; }
+    .gate-heading .icon { font-size: 13px; }
+    .gate ul { list-style: none; padding: 0; margin: 0; color: #4d5b4a; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; font-size: 10px; }
+    .gate li::before { content: "+"; font-family: var(--mono); margin-right: 6px; }
+    .gate.rejected .gate-heading { color: #963e27; }
+    .gate.rejected li::before { content: "−"; }
+    .example-caption { margin: 24px 0 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
+    .example-caption a { white-space: nowrap; }
+    .section-rule { display: flex; gap: 20px; align-items: center; font: 10px/1.5 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+    .section-rule::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+    .workflow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 52px; padding: 38px 0 65px; }
+    .step-number { display: inline-block; color: var(--orange); font: 11px var(--mono); margin-bottom: 20px; }
+    .workflow h2 { font: 400 27px/1.2 var(--serif); letter-spacing: -0.5px; margin-bottom: 13px; }
+    .workflow p { color: var(--muted); font-size: 13px; line-height: 1.9; margin-bottom: 0; max-width: 300px; }
+    .principle { background: var(--ink); color: var(--paper); padding: 59px 0 62px; }
+    .principle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 100px; align-items: center; }
+    .principle .eyebrow { color: #b8c9a3; margin-bottom: 22px; }
+    .principle h2 { font: 400 52px/1.13 var(--serif); letter-spacing: -1.6px; margin: 0; }
+    .principle h2 em { color: #c1d4a8; font-weight: 400; }
+    .principle p:not(.eyebrow) { color: #c4cdc4; font-size: 14px; line-height: 1.95; margin-bottom: 18px; }
+    .principle a { font-size: 12px; color: var(--paper); }
+    .principle a:hover { color: #c1d4a8; }
+    .guarantees { padding: 70px 0; display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 90px; }
+    .guarantees .eyebrow { color: var(--green); margin-bottom: 21px; }
+    .guarantees h2 { font: 400 49px/1.12 var(--serif); letter-spacing: -1.7px; margin-bottom: 22px; }
+    .guarantees-intro { font-size: 13px; color: var(--muted); max-width: 310px; line-height: 1.9; }
+    .text-link { font-size: 12px; font-weight: 550; }
+    .guarantee-list { list-style: none; padding: 0; margin: 0; }
+    .guarantee-list li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; border-bottom: 1px solid var(--line); padding: 16px 0; }
+    .guarantee-list li:first-child { padding-top: 0; }
+    .guarantee-list .number { font: 10px/2 var(--mono); color: var(--orange); }
+    .guarantee-list h3 { font-size: 13px; font-weight: 600; margin: 0 0 3px; }
+    .guarantee-list p { font-size: 12px; color: var(--muted); line-height: 1.8; margin: 0; }
+    .closing { border-top: 1px solid var(--line); padding: 41px 0; display: flex; justify-content: space-between; align-items: center; gap: 28px; }
+    .closing h2 { font: 400 31px/1.2 var(--serif); letter-spacing: -0.7px; margin: 0 0 8px; }
+    .closing p { color: var(--muted); font-size: 12px; margin: 0; }
+    .button { display: inline-flex; align-items: center; justify-content: center; padding: 12px 20px; background: var(--green); color: white; border-radius: 4px; text-decoration: none; font-size: 12px; gap: 18px; white-space: nowrap; }
+    .button:hover { background: var(--ink); color: white; }
+    .footer { border-top: 1px solid var(--line); min-height: 88px; display: flex; align-items: center; justify-content: space-between; gap: 20px; color: var(--muted); font-size: 10px; }
+    .footer p { margin: 0; }
+    .footer-links { display: flex; gap: 22px; }
+    .footer-links a { text-decoration: none; }
+    @media (min-width: 1400px) { .hero { padding-top: 84px; padding-bottom: 90px; } }
+    @media (max-width: 1100px) {
+      .wrap { width: calc(100% - 64px); }
+      .hero { gap: 38px; }
+      h1 { font-size: 72px; letter-spacing: -3.5px; }
+      .command-row { padding: 13px 10px; gap: 4px; }
+      .command-row code { font-size: 10px; }
+      .prompt { margin-right: 4px; }
+      .copy { font-size: 10px; }
+      .letter-body { min-height: 280px; }
+      .guarantees, .principle-grid { gap: 55px; }
+    }
+    @media (max-width: 800px) {
+      .wrap { width: calc(100% - 48px); }
+      .header { height: 83px; }
+      .nav { gap: 22px; }
+      .nav .how-link { display: none; }
+      .hero { grid-template-columns: 1fr; gap: 45px; padding: 48px 0 57px; }
+      .hero-copy { max-width: 580px; }
+      h1 { font-size: clamp(64px, 11vw, 85px); }
+      .intro { max-width: 480px; }
+      .install { max-width: 520px; }
+      .command-row { padding: 16px; gap: 10px; }
+      .command-row code { font-size: 12px; }
+      .copy { font-size: 11px; }
+      .note-stage { max-width: 570px; width: 100%; justify-self: center; }
+      .letter-body { min-height: 228px; }
+      .letter-meta, .letter-subject { font-size: 12px; }
+      .letter-body { font-size: 13px; }
+      .gate ul { font-size: 11px; }
+      .workflow { gap: 26px; }
+      .workflow h2 { font-size: 25px; }
+      .principle-grid { gap: 32px; }
+      .principle h2 { font-size: 40px; }
+      .guarantees { grid-template-columns: 1fr; gap: 35px; padding: 52px 0; }
+      .guarantees h2 { font-size: 44px; }
+      .guarantees-intro { max-width: 450px; }
+    }
+    @media (max-width: 480px) {
+      .wrap { width: calc(100% - 40px); }
+      .header { height: 76px; gap: 12px; }
+      .brand { font-size: 22px; }
+      .brand-mark { width: 24px; height: 24px; }
+      .nav .promise-link { display: none; }
+      .nav .repo { padding: 7px 10px; font-size: 11px; }
+      .hero { padding-top: 39px; gap: 32px; }
+      .hero-label { font-size: 9px; letter-spacing: 1px; margin-bottom: 23px; }
+      h1 { font-size: clamp(54px, 14vw, 67px); letter-spacing: -2.8px; }
+      .intro { font-size: 15px; line-height: 1.85; }
+      .install-tabs { gap: 26px; }
+      .command-row { padding: 13px 10px; gap: 6px; }
+      .command-row code { font-size: 10px; }
+      .copy { padding-left: 4px; }
+      .copy svg { display: none; }
+      .hero-foot { font-size: 9px; }
+      .hero-foot span { margin: 0 5px; }
+      .stage-top .eyebrow { font-size: 9px; letter-spacing: 0.8px; }
+      .stage-top p { font-size: 10px; }
+      .note-window { padding: 12px; }
+      .note-stage::before { inset: 18px -8px -12px 18px; }
+      .comparison-tabs button { font-size: 10px; padding: 10px 2px; }
+      .comparison-tabs button span { font-size: 9px; }
+      .letter-meta { padding: 12px 13px; font-size: 9px; }
+      .letter-subject { padding: 15px 13px 0; font-size: 11px; }
+      .letter-body { padding: 0 13px 17px; font-size: 12px; min-height: 295px; }
+      .gate { min-height: 124px; }
+      .gate ul { grid-template-columns: 1fr; font-size: 10px; }
+      .example-caption { font-size: 10px; }
+      .workflow { grid-template-columns: 1fr; gap: 0; padding: 8px 0 40px; }
+      .step { display: grid; grid-template-columns: 30px 1fr; column-gap: 13px; padding: 25px 0; border-bottom: 1px solid var(--line); }
+      .step:last-child { border-bottom: none; padding-bottom: 0; }
+      .step-number { grid-row: 1 / 3; margin: 4px 0 0; }
+      .workflow h2 { font-size: 27px; margin-bottom: 9px; }
+      .workflow p { max-width: none; font-size: 12px; }
+      .principle { padding: 43px 0; }
+      .principle-grid { grid-template-columns: 1fr; gap: 26px; }
+      .principle h2 { font-size: 43px; }
+      .principle p:not(.eyebrow) { font-size: 13px; }
+      .guarantees h2 { font-size: 42px; }
+      .closing { flex-direction: column; align-items: flex-start; padding: 31px 0; }
+      .closing h2 { font-size: 29px; }
+      .footer { align-items: flex-start; flex-direction: column; gap: 15px; padding: 25px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="header wrap">
+    <a class="brand" href="#" aria-label="InternZero home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>internzero</a>
+    <nav class="nav" aria-label="Main navigation">
+      <a class="how-link" href="#how-it-works">How it works</a>
+      <a class="promise-link" href="#guarantees">Our promises</a>
+      <a class="repo" href="https://github.com/ibrhmyi/internzero">GitHub <span class="arrow" aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="hero-label eyebrow"><span class="dot" aria-hidden="true"></span> For CS students. Before the job post.</p>
+        <h1 id="hero-title">The role<br>isn't posted.<br><em>Start there.</em></h1>
+        <p class="intro"><strong>Be intern zero: the first intern at a startup that never posted the role.</strong> Find the right founder, make something small, and write a note worth reading.</p>
+        <div class="install" id="install">
+          <div class="install-tabs" role="tablist" aria-label="Choose your agent" data-tabs>
+            <button id="claude-tab" type="button" role="tab" aria-selected="true" aria-controls="claude-panel" tabindex="0">Claude Code</button>
+            <button id="codex-tab" type="button" role="tab" aria-selected="false" aria-controls="codex-panel" tabindex="-1">Codex</button>
+            <button id="cursor-tab" type="button" role="tab" aria-selected="false" aria-controls="cursor-panel" tabindex="-1">Cursor</button>
+          </div>
+          <div class="command-row">
+            <code><span class="prompt" aria-hidden="true">$</span><span id="install-command">npx skills add ibrhmyi/internzero</span></code>
+            <button class="copy" id="copy-command" type="button" aria-label="Copy install command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="7" y="7" width="10" height="11" rx="1.5"/><path d="M4 13H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1"/></svg><span id="copy-label">Copy</span></button>
+          </div>
+          <div class="install-help">
+            <div id="claude-panel" role="tabpanel" aria-labelledby="claude-tab" tabindex="0"><p>Choose Claude Code in the installer. Sign in with your Claude plan.<br><a href="https://github.com/ibrhmyi/internzero/blob/main/docs/install.md">Setup &amp; requirements</a> · Node.js 22.20+ and Python 3.10+</p></div>
+            <div id="codex-panel" role="tabpanel" aria-labelledby="codex-tab" tabindex="0" hidden><p>Choose Codex in the installer. Run <code>codex login</code> and sign in with ChatGPT.<br><a href="https://github.com/ibrhmyi/internzero/blob/main/docs/install.md">Setup &amp; requirements</a> · Node.js 22.20+ and Python 3.10+</p></div>
+            <div id="cursor-panel" role="tabpanel" aria-labelledby="cursor-tab" tabindex="0" hidden><p>Choose Cursor in the installer. Open the same folder and use Agent chat.<br><a href="https://github.com/ibrhmyi/internzero/blob/main/docs/install.md">Setup &amp; requirements</a> · Node.js 22.20+ and Python 3.10+</p></div>
+          </div>
+          <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
+          <p class="hero-foot">Free &amp; open source <span>/</span> Runs in your agent <span>/</span> You press send</p>
+        </div>
+      </div>
+      <div class="note-stage" id="note-gate">
+        <div class="stage-top"><span class="eyebrow">The note gate</span><p>Less pitch. More proof.</p></div>
+        <div class="note-window">
+          <div class="comparison-tabs" role="tablist" aria-label="Compare outreach notes" data-tabs>
+            <button id="before-tab" type="button" role="tab" aria-selected="false" aria-controls="before-panel" tabindex="-1"><span>01</span> Generic outreach</button>
+            <button id="after-tab" type="button" role="tab" aria-selected="true" aria-controls="after-panel" tabindex="0"><span>02</span> With InternZero</button>
+          </div>
+          <div id="before-panel" role="tabpanel" aria-labelledby="before-tab" tabindex="0" hidden>
+            <div class="letter">
+              <div class="letter-meta"><span>To <b>Sam Alder, founder</b></span><span>FICTIONAL DRAFT</span></div>
+              <p class="letter-subject"><small>Subject</small> <span id="before-subject">Re: Internship opportunity</span></p>
+              <div class="letter-body" id="before-body"><p>Hi Sam,</p><p><mark>I hope this finds you well.</mark> <mark>I'm passionate</mark> about your mission and would love to join your team.</p><p>Could we talk for 15 minutes this week?</p></div>
+            </div>
+            <div class="gate rejected">
+              <p class="gate-heading"><span class="icon" aria-hidden="true">×</span> Blocked by the note gate</p>
+              <ul><li>Fake reply subject</li><li>Stock AI phrasing</li><li>No sourced product detail</li></ul>
+            </div>
+          </div>
+          <div id="after-panel" role="tabpanel" aria-labelledby="after-tab" tabindex="0">
+            <div class="letter">
+              <div class="letter-meta"><span>To <b>Sam Alder, founder</b></span><span>FICTIONAL DRAFT</span></div>
+              <p class="letter-subject"><small>Subject</small> <span id="after-subject">One missing span across two retries</span></p>
+              <div class="letter-body" id="after-body"><p>On Mica Trace, each retry gets its own group of spans.</p><p>I'm a CS undergrad graduating in May 2028 and looking for a summer internship.</p><p>I could make a three-span replay with the same parent missing twice, so CLI users can see which retry produced an orphaned span.</p><p>Could we talk for 15 minutes this week?</p></div>
+            </div>
+            <div class="gate">
+              <p class="gate-heading"><span class="icon" aria-hidden="true">✓</span> Passes the note check. Not sent.</p>
+              <ul><li>Sourced product detail</li><li>Under 90 words</li><li>One small, specific idea</li><li>One 15-minute ask</li></ul>
+            </div>
+          </div>
+        </div>
+        <p class="example-caption">Illustrative comparison, not a live analyzer. Mica Trace and Rowan are fictional.<br>This is an idea, not a claim of shipped work. <a href="https://github.com/ibrhmyi/internzero/tree/main/examples/persona">Explore the persona demo <span aria-hidden="true">↗</span></a></p>
+        <noscript><p class="example-caption">Enable JavaScript to switch notes and copy the command. Generic outreach is rejected for a fake reply subject, stock phrasing, and no sourced product detail.</p></noscript>
+      </div>
+    </section>
+
+    <section class="wrap" id="how-it-works" aria-label="How it works">
+      <div class="section-rule">A little research. A real reason to write.</div>
+      <div class="workflow">
+        <article class="step"><span class="step-number">01 / FIND</span><h2>Follow the work.</h2><p>A few startups, each with a dated reason to reach out. A named person, not a team inbox. Every address has a source and a confidence label.</p></article>
+        <article class="step"><span class="step-number">02 / MAKE</span><h2>Bring something small.</h2><p>A one-evening idea. A tiny tool you actually shipped. A useful issue or PR. Start with the product, not congratulations on a funding round.</p></article>
+        <article class="step"><span class="step-number">03 / WRITE</span><h2>Sound like yourself.</h2><p>A short note, backed by evidence. A fresh founder's-eye review. Then rewrite the opening in your own words. You decide whether to send.</p></article>
+      </div>
+    </section>
+
+    <section class="principle" aria-labelledby="principle-title">
+      <div class="wrap principle-grid">
+        <div><p class="eyebrow">Not another application bot</p><h2 id="principle-title">Build a reason.<br><em>Not a mailing list.</em></h2></div>
+        <div><p>InternZero is a free, open-source agent skill for CS students approaching startups before a role exists. It works in the agent you already use; your host handles model access and billing.</p><p>Your drafts and honest outcome log live on your machine. Skipping a company is a good outcome. More emails is not the goal.</p><a href="https://github.com/ibrhmyi/internzero/tree/main/examples/persona">See the fictional student walkthrough <span class="arrow" aria-hidden="true">↗</span></a></div>
+      </div>
+    </section>
+
+    <section class="guarantees wrap" id="guarantees" aria-labelledby="guarantees-title">
+      <div>
+        <p class="eyebrow">A promise to the other side of the inbox</p>
+        <h2 id="guarantees-title">Good outreach<br>has boundaries.</h2>
+        <p class="guarantees-intro">If you receive a note drafted with InternZero, a student chose to reach out. These are the lines the tool won't cross.</p>
+        <a class="text-link" href="https://github.com/ibrhmyi/internzero/blob/main/docs/never.md">Read what InternZero will never do <span class="arrow" aria-hidden="true">↗</span></a>
+      </div>
+      <ol class="guarantee-list">
+        <li><span class="number" aria-hidden="true">01</span><div><h3>No automated contact.</h3><p>No automatic notes, follow-ups, replies, forwards, posts, or scheduled messages. No inbox monitoring. The student presses send, always.</p></div></li>
+        <li><span class="number" aria-hidden="true">02</span><div><h3>No hidden tracking.</h3><p>No tracking pixels, tracked links, telemetry, or project-owned mailbox access. Drafts and outcomes stay in the student's local workspace, outside Git.</p></div></li>
+        <li><span class="number" aria-hidden="true">03</span><div><h3>No LinkedIn automation or address probing.</h3><p>No LinkedIn logins or scraping. No SMTP probing. Published addresses show their source; guesses are labeled. An MX check doesn't verify an inbox.</p></div></li>
+        <li><span class="number" aria-hidden="true">04</span><div><h3>No invented evidence.</h3><p>Real work, or clearly an idea. No fake reply threads, fabricated qualifications, or agent-built work passed off as the student's own without their review.</p></div></li>
+        <li><span class="number" aria-hidden="true">05</span><div><h3>No pressure to answer.</h3><p>Any response stops follow-ups to that contact. An opt-out means no further contact. You don't need to explain why.</p></div></li>
+      </ol>
+    </section>
+
+    <section class="closing wrap" aria-labelledby="closing-title">
+      <div><h2 id="closing-title">One startup. One small thing. Tonight.</h2><p>Try: “Here's my résumé. Help me find one small thing I could build for [startup].”</p></div>
+      <a class="button" href="#install">Get InternZero <span aria-hidden="true">↑</span></a>
+    </section>
+  </main>
+  <footer class="footer wrap">
+    <p>internzero <span aria-hidden="true">/</span> Small proof. Human judgment.</p>
+    <div class="footer-links"><a href="https://github.com/ibrhmyi/internzero">Source on GitHub</a><a href="https://github.com/ibrhmyi/internzero/blob/main/LICENSE">MIT license</a><a href="https://github.com/ibrhmyi/internzero/blob/main/docs/install.md">Install help</a></div>
+  </footer>
+  <script>
+    'use strict';
+    // Progressive enhancement only: the page has no network calls or dependencies.
+    document.querySelectorAll('[data-tabs]').forEach((list) => {
+      const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+      function select(tab) {
+        tabs.forEach((item) => {
+          const active = item === tab;
+          item.setAttribute('aria-selected', String(active));
+          item.tabIndex = active ? 0 : -1;
+          document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
+        });
+      }
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => select(tab));
+        tab.addEventListener('keydown', (event) => {
+          let next;
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+          if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+          if (event.key === 'Home') next = 0;
+          if (event.key === 'End') next = tabs.length - 1;
+          if (next === undefined) return;
+          event.preventDefault();
+          select(tabs[next]);
+          tabs[next].focus();
+        });
+      });
+    });
+
+    const copyButton = document.getElementById('copy-command');
+    const copyLabel = document.getElementById('copy-label');
+    const copyStatus = document.getElementById('copy-status');
+    let resetCopy;
+    copyButton.addEventListener('click', async () => {
+      const command = document.getElementById('install-command').textContent;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(command);
+        copied = true;
+      } catch (_) {
+        // Clipboard permission may be denied or unavailable on file:// previews.
+        const field = document.createElement('textarea');
+        field.value = command;
+        field.setAttribute('readonly', '');
+        field.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(field);
+        field.select();
+        try { copied = document.execCommand('copy'); } catch (_) { /* Keep manual copy available. */ }
+        field.remove();
+        copyButton.focus();
+      }
+      clearTimeout(resetCopy);
+      copyLabel.textContent = copied ? 'Copied' : 'Select';
+      copyStatus.textContent = copied ? 'Copied. Paste into your terminal, then choose your agent.' : 'Copy unavailable. Select the command and copy it manually.';
+      if (!copied) {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById('install-command'));
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      resetCopy = setTimeout(() => { copyLabel.textContent = 'Copy'; copyStatus.textContent = ''; }, 6000);
+    });
+  </script>
+</body>
+</html>
