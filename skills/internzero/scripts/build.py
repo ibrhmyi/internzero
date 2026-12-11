@@ -95,6 +95,7 @@ def load():
 def save(c):
     workspace_write(c["_path"], json.dumps({k: v for k, v in c.items() if k not in ("_path", "_modified")},
                                            indent=2, ensure_ascii=False) + "\n")
+    c["_modified"] = c["_path"].stat().st_mtime_ns
 
 
 SIGNAL_RANK = {"role": 0, "launch": 1, "funding": 2}
@@ -798,11 +799,9 @@ def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "mark":
         companies = load()
         slug, kind = sys.argv[2], sys.argv[3].upper()
-        index = next((i for i, company in enumerate(companies) if company.get("slug") == slug), None)
-        if index is None:
+        c = next((company for company in companies if company.get("slug") == slug), None)
+        if c is None:
             sys.exit(f"no company {slug}")
-        purge_old(companies)
-        c = companies[index]
         recorded, pending = apply_ticks(companies)
         for action in recorded:
             print("recorded", action)
@@ -821,6 +820,7 @@ def main():
                 person = next_contact(c)
                 msg += f"; next contact: {person['name']}" if person else "; research another contact"
             print(msg)
+        purge_old(companies)
         write_outputs(companies, pending=pending)
         if kind == "READY" and not ok:
             sys.exit(1)
@@ -833,10 +833,10 @@ def main():
         if len(valid_records(companies, persist=False)) != len(companies):
             sys.exit(1)
         return
-    purge_old(companies)
     recorded, pending = apply_ticks(companies)
     for d in recorded:
         print("recorded", d)
+    purge_old(companies)
     count = write_outputs(companies, pending=pending, recheck_ready="--recheck-ready" in sys.argv)
     print(f"{count} companies · today.md written")
 

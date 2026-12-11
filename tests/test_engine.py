@@ -348,12 +348,31 @@ class WorkspaceTest(unittest.TestCase):
         self.build_cli("--check")
         self.assertTrue(all("contacts" in c for c in build.load()))
         self.assertIn("removed personal data untouched for 30 days: expired",
-                      self.build_cli("mark", "expired", "CLOSE"))
+                      self.build_cli("mark", "recent", "CLOSE"))
         self.assertEqual([c["slug"] for c in build.load() if c.get("purged_on")], ["expired"])
         self.assertTrue((self.root / "Connections.csv").is_file())
         build.workspace_write("config.json", '{"retain_days": 500}')
         self.age_file("companies/recent.json", 400)
         self.assertNotIn("removed personal data", self.build_cli())
+
+    def test_reporting_new_milestone_precedes_retention(self):
+        old = self.record("acme")
+        self.assertTrue(build.apply_action(old, "SENT", sent_date=dt.date.fromisoformat(days_ago(200))))
+        self.age_file("companies/acme.json", 200)
+        self.build_cli("mark", "acme", "CALL")
+        saved, = build.load()
+        self.assertEqual([e["kind"] for e in saved["ledger_events"]], ["SENT", "CALL"])
+        self.assertNotIn("purged_on", saved)
+
+    def test_build_records_checked_close_before_retention(self):
+        old = self.record("acme")
+        self.assertTrue(build.apply_action(old, "SENT", sent_date=dt.date.fromisoformat(days_ago(200))))
+        self.age_file("companies/acme.json", 200)
+        build.workspace_write("today.md", "- [x] CLOSE acme\n")
+        self.assertIn("recorded CLOSE acme", self.build_cli())
+        saved, = build.load()
+        self.assertEqual(saved["status"], "closed")
+        self.assertNotIn("purged_on", saved)
 
     def test_basic_note_gate_at_90_words_and_no_funding_opener_after_greeting(self):
         ask = "Could we talk for 15 minutes this week?"
