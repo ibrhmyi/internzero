@@ -1,9 +1,13 @@
 """Generate the fictional studio: python3 -m examples.persona.studio_demo > examples/persona/studio.html."""
 import datetime as dt
 import json
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from examples.persona.demo import HERE, company_record
 from skills.internzero.scripts import build, render_studio

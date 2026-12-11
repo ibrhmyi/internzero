@@ -1,6 +1,8 @@
 import datetime as dt
 import os
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
@@ -32,6 +34,14 @@ class StudioTest(unittest.TestCase):
         workspace.start()
         self.addCleanup(workspace.stop)
         self.companies = prepare()
+
+    def test_demo_can_run_as_a_script(self):
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run(
+            [sys.executable, "examples/persona/studio_demo.py"], cwd=root,
+            check=True, capture_output=True, text=True, timeout=15)
+        self.assertTrue(result.stdout.startswith("<!doctype html>"))
+        self.assertIn("Fictional workspace and simulated outcomes", result.stdout)
 
     def test_render_matches_ledger_and_shows_three_card_states(self):
         html = studio.render(build.load(), demo=True)
