@@ -25,10 +25,10 @@ RUNGS = {1: "One-evening idea", 2: "Shipped artifact", 3: "Issue or PR"}
 def blocked(record, person, entries):
     address = build.contact_address(person)
     domain = address.partition("@")[2]
-    for value in (address, domain, record.get("slug"), record.get("company"), person.get("name")):
+    for value in (address, record.get("slug"), record.get("company"), person.get("name")):
         if value and re.search(r"(?<!\w)" + re.escape(value.casefold()) + r"(?!\w)", entries):
             return True
-    return False
+    return bool(domain and re.search(r"(?<![@\w.])" + re.escape(domain) + r"(?!\w|\.\w)", entries))
 
 
 def recipient_ok(record, person):

@@ -85,6 +85,16 @@ class StudioTest(unittest.TestCase):
         self.assertIn('<p class="empty">No drafts in this view.</p>', html)
         self.assertNotIn("mailto:", html)
 
+    def test_dnc_distinguishes_address_from_standalone_domain(self):
+        record = self.companies[0]
+        sam = record["contacts"][0]
+        kit = dict(sam, name="Kit Birch", email="kit@mica.example.org")
+        self.assertTrue(studio.blocked(record, sam, "- sam@mica.example.org"))
+        self.assertFalse(studio.blocked(record, kit, "- sam@mica.example.org"))
+        self.assertFalse(studio.blocked(record, kit, "- sub.mica.example.org"))
+        self.assertFalse(studio.blocked(record, kit, "- mica.example.org.example.net"))
+        self.assertTrue(studio.blocked(record, kit, "- `mica.example.org` (opted out)"))
+
     def test_follow_up_ten_and_no_third_without_ready_text(self):
         record = self.companies[-2]
         record["sent_on"] = (dt.date.today() - dt.timedelta(days=10)).isoformat()
