@@ -54,7 +54,11 @@ Open drafts with the company's product or work, never congratulations on funding
 from `profile.md` and a sourced company detail. Use plain text, up to 90 words before the
 sign-off, at most one working link in the body, and a single short question sized to the
 proof (a call is always 15 minutes this week; never a job, internship or referral). The
-sign-off can add the student's own GitHub or portfolio link from `profile.md`. Propose an idea unless the
+sign-off can add the student's own GitHub or portfolio link from `profile.md`. A note to an EU or
+EEA recipient ends, after the closing, with one line on where the address came from, worded for the
+first contact's confidence (see `skills/founder-email/SKILL.md`); lint checks it against
+`deliverability_source` and keeps it out of the word count, the body's link and the similarity
+check. Propose an idea unless the
 student has actually shipped and reviewed the work. Use one unwrapped sentence per claim.
 Save the opening product detail and any other company claims in `email.company_details`
 as `{"text": "...", "url": "..."}` entries; the URL must also appear in `sources`. Put each

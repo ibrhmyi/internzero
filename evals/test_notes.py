@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -13,7 +14,7 @@ SOURCE = "https://example.org/product"
 def evaluate(case):
     record = {
         "slug": "orbit", "company": "Orbit", "sources": [SOURCE],
-        "ready_on": case.get("ready_on"),
+        "ready_on": case.get("ready_on"), "contacts": case.get("contacts", []),
         "email": {
             "subject": case["subject"], "body": case["body"],
             "company_details": [{"text": case["detail"], "url": case.get("source", SOURCE)}],
@@ -374,3 +375,99 @@ class AskAndClosing(unittest.TestCase):
     def test_text_after_the_ask_that_is_not_a_closing_is_still_checked(self):
         self.assertEqual(self.check("Would that be worth building?", "I built a parser for this."),
                          ["claim without company or profile evidence"])
+
+
+class AddressSourceLine(unittest.TestCase):
+    DETAIL = "Orbit's CLI saves failing queries as fixtures."
+    IDEA = "I could add a replay fixture."
+    ASK = "Would that be worth building?"
+    PROFILE = "# Rowan Vale\n- Portfolio: example.org/rowan-vale"
+    CLOSING = "Thanks,\nRowan Vale\nexample.org/rowan-vale"
+    CONTACT = {"name": "Riley Test", "email": "riley@example.org", "deliverability": "verified",
+               "deliverability_source": "https://example.org/team"}
+    LINE = "I found your address on example.org/team."
+    PLACEMENT = "a note may carry one address source line, as its last line"
+
+    def check(self, tail, middle=None, contact=CONTACT, proof=None, others=()):
+        case = {"detail": self.DETAIL, "subject": "Query fixtures", "profile": self.PROFILE,
+                "body": f"{self.DETAIL} {middle or self.IDEA}\n\n{self.ASK}\n\n{tail}",
+                "contacts": [contact] if contact else [], "others": list(others)}
+        return evaluate({**case, "proof": proof} if proof else case)
+
+    def must_read(self, line):
+        return [f"address source line must read: {line}"]
+
+    def test_last_line_naming_the_recorded_source_is_not_a_claim_or_the_proof_link(self):
+        for tail in (self.LINE, "I found your address on https://example.org/team",
+                     f"{self.CLOSING}\n\n{self.LINE}", f"{self.CLOSING}\n{self.LINE}"):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.check(tail), [])
+        url = "https://example.org/replay"
+        proof = {"proof_rung": 2, "artifact_url": url, "artifact_check": {"url": url, "working": True}}
+        shipped = "I built a replay fixture for the smallest failing query."
+        self.assertEqual(evaluate({"detail": self.DETAIL, "subject": "Query fixtures", "proof": proof,
+                                   "profile": f"{self.PROFILE}\n- {shipped}", "contacts": [self.CONTACT],
+                                   "body": f"{self.DETAIL} {shipped}\n{url}\n\n{self.ASK}\n\n"
+                                           f"{self.CLOSING}\n\n{self.LINE}"}), [])
+
+    def test_the_wording_follows_the_first_contacts_confidence(self):
+        lines = {
+            "verified": ("https://example.org/team", "I found your address on example.org/team."),
+            "likely": ("https://example.org/blog/launch",
+                       "I inferred your address from a colleague's address on example.org/blog/launch."),
+            "guess": ("https://example.org", "I guessed your address from your domain, example.org."),
+        }
+        for level, (source, line) in lines.items():
+            contact = dict(self.CONTACT, deliverability=level, deliverability_source=source)
+            with self.subTest(level=level):
+                self.assertEqual(self.check(f"{self.CLOSING}\n\n{line}", contact=contact), [])
+                for other, (_, wrong) in lines.items():
+                    if other != level:
+                        self.assertEqual(self.check(f"{self.CLOSING}\n\n{wrong}", contact=contact),
+                                         self.must_read(line))
+
+    def test_a_different_source_or_paraphrase_must_use_the_recorded_line(self):
+        for line in ("I found your address on example.org/about.", "I found your address on example.net/team.",
+                     "Your address is published on your team page.", "I found your email on example.org/team.",
+                     "I found your address on example.org/team, and I built a parser for it."):
+            with self.subTest(line=line):
+                self.assertEqual(self.check(line), self.must_read(self.LINE))
+
+    def test_no_line_without_a_checked_publicly_sourced_first_contact(self):
+        error = ["address source line needs a first contact with a checked address and a public source"]
+        for contact in (None, dict(self.CONTACT, deliverability="invalid"),
+                        dict(self.CONTACT, deliverability="unchecked"), dict(self.CONTACT, bounced=True),
+                        dict(self.CONTACT, email=""), dict(self.CONTACT, deliverability_source=""),
+                        dict(self.CONTACT, deliverability_source="https://example.org/team?utm_source=note"),
+                        dict(self.CONTACT, deliverability_source="http://localhost/team")):
+            with self.subTest(contact=contact):
+                self.assertEqual(self.check(self.LINE, contact=contact), error)
+
+    def test_exactly_one_line_and_only_as_the_last_line(self):
+        for body_tail in (f"{self.LINE}\n\n{self.CLOSING}", f"{self.LINE}\n{self.LINE}",
+                          f"{self.LINE}\n\n{self.CLOSING}\n\n{self.LINE}"):
+            with self.subTest(tail=body_tail):
+                self.assertEqual(self.check(body_tail), [self.PLACEMENT])
+        self.assertEqual(self.check(self.CLOSING, middle=f"{self.IDEA} {self.LINE}"), [self.PLACEMENT])
+        detail = "Orbit shows where your address is listed in each export."
+        self.assertEqual(evaluate({"detail": detail, "subject": "Export fixtures", "contacts": [self.CONTACT],
+                                   "body": f"{detail} {self.IDEA}\n\n{self.ASK}\n\n{self.LINE}"}), [])
+
+    def test_the_line_is_outside_the_word_limit_and_the_similarity_check(self):
+        room = lint.MAX_WORDS - len(self.DETAIL.split()) - len(self.ASK.split()) - len("I could add".split())
+        for extra, expected in ((0, []), (1, [f"note exceeds {lint.MAX_WORDS} words"])):
+            idea = "I could add " + " ".join(["fixtures"] * (room + extra)) + "."
+            with self.subTest(words=lint.MAX_WORDS + extra):
+                self.assertEqual(self.check(f"{self.CLOSING}\n\n{self.LINE}", middle=idea), expected)
+        other = {"company": "Quill", "subject": "Retry logs", "ready_on": "2026-08-01",
+                 "body": f"Quill lists retries by job. One idea is to sample them.\n\n{self.ASK}\n\n{self.LINE}"}
+        self.assertEqual(self.check(self.LINE, others=[other]), [])
+
+    def test_the_skills_spell_out_the_lines_the_gate_accepts(self):
+        skills = FIXTURES.parent.parent / "skills"
+        for skill in ("founder-email", "write-note"):
+            text = " ".join((skills / skill / "SKILL.md").read_text(encoding="utf-8").split())
+            for level, template in lint.SOURCE_LINES.items():
+                line = re.escape(template.format("<source>"))
+                with self.subTest(skill=skill, level=level):
+                    self.assertRegex(text, rf"`{level}`: `{line}`|`{line}` \(`{level}`\)")

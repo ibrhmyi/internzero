@@ -54,6 +54,18 @@ LINK = re.compile(r"(?:(?:https?://|mailto:|www\.)[^\s<>]+|(?<![@\w./])[\w-]+(?:
 MARKUP = re.compile(r"<[/!?a-z][^>]*>|\[[^\]]+\]\([^\n]+\)|[`*_~]{2,}|(?<!\w)[*_][^\s*_][^\n]*?[*_](?!\w)"
                     r"|^[ \t]*(?:#{1,6} |[-*] |\d+\. |>)", re.I | re.M)
 WORD = re.compile(r"[\w]+(?:'[\w]+)?")
+# The one line a note may end with on where the address came from (AGENTS.md rule 10), worded by the
+# first contact's confidence and naming its recorded source, so it can't carry a claim.
+SOURCE_LINES = {
+    "verified": "I found your address on {}.",
+    "likely": "I inferred your address from a colleague's address on {}.",
+    "guess": "I guessed your address from your domain, {}.",
+}
+SOURCE_MENTION = re.compile(
+    r"\b(?:found|got|saw|took|pulled|guessed|inferred|worked out|figured out) your (?:e-?mail|address)\b"
+    r"|\byour (?:e-?mail(?: address)?|address) (?:is |was )?(?:published|listed|posted|public|came|comes|from|on)\b"
+    r"|\baddress source\b|\bwhere i (?:found|got) your\b"
+)
 
 
 def normalized(text):
@@ -127,6 +139,51 @@ def split_closing(body, facts=()):
     if len(filled) > 1 and SIGN_OFF.fullmatch(lines[filled[-1]].strip()):
         cut = filled.pop()
     return "\n".join(lines[:cut]).strip(), name, link
+
+
+def is_source_line(text):
+    return bool(SOURCE_MENTION.search(normalized(text))) and len(list(sentence_units(text.strip()))) == 1
+
+
+def split_note(body, facts=()):
+    """Split a note into its message, its address-source line (the last line, after any closing),
+    and the closing's name and link. Neither the source line nor the closing counts toward the
+    word limit, the similarity check or the body's one link."""
+    lines = body.strip().splitlines()
+    filled = [index for index, line in enumerate(lines) if line.strip()]
+    source = None
+    if len(filled) > 1 and is_source_line(lines[filled[-1]]):
+        source = lines[filled[-1]].strip()
+        lines = lines[:filled[-1]]
+    message, name, link = split_closing("\n".join(lines), facts)
+    return message, source, name, link
+
+
+def bare_url(url):
+    return re.sub(r"^https?://", "", url, flags=re.I).rstrip("/")
+
+
+def address_source_line(record):
+    """The exact source line for the first contact, or None without a checked, publicly sourced address."""
+    contact = (record.get("contacts") or [{}])[0]
+    contact = contact if isinstance(contact, dict) else {}
+    template, url = SOURCE_LINES.get(contact.get("deliverability")), contact.get("deliverability_source")
+    if not template or not contact.get("email") or contact.get("bounced") or not artifact_url_allowed(url, 2):
+        return None
+    return template.format(bare_url(url))
+
+
+def source_line_problems(line, record):
+    expected = address_source_line(record)
+    if expected is None:
+        return ["address source line needs a first contact with a checked address and a public source"]
+    contact = record["contacts"][0]
+    url = contact["deliverability_source"]
+    accepted = {normalized(SOURCE_LINES[contact["deliverability"]].format(form)).rstrip(".")
+                for form in (url, url.rstrip("/"), bare_url(url))}
+    if normalized(line).rstrip(".") not in accepted:
+        return [f"address source line must read: {expected}"]
+    return []
 
 
 def own_links(facts):
@@ -226,7 +283,7 @@ def unique_note(record, others, facts=()):
     company = record.get("company", "")
     subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
-    runs = set(similarity_runs(split_closing(email["body"], facts)[0], facts))
+    runs = set(similarity_runs(split_note(email["body"], facts)[0], facts))
     cutoff = note_date(record) if record.get("ready_on") or first_send_date(record) or record.get("_modified") else float("inf")
     prior = sorted(((date, c) for c in others if (date := note_date(c)) < cutoff),
                    key=lambda item: item[0], reverse=True)
@@ -237,7 +294,7 @@ def unique_note(record, others, facts=()):
         return False
     for _, other in prior:
         note = other["email"]
-        if any(run in runs for run in similarity_runs(split_closing(note.get("body") or "", facts)[0], facts)):
+        if any(run in runs for run in similarity_runs(split_note(note.get("body") or "", facts)[0], facts)):
             return False
     for _, other in recent:
         note, name = other["email"], other.get("company", "")
@@ -295,7 +352,7 @@ def problems(record, profile, companies=()):
 
     errors = []
     facts = profile_facts(profile)
-    message, name, own_link = split_closing(body, facts)
+    message, source_line, name, own_link = split_note(body, facts)
     pieces = units(message)
     opener = pieces[0] if pieces else ""
     if len(message.split()) > MAX_WORDS:
@@ -324,13 +381,21 @@ def problems(record, profile, companies=()):
     errors.extend(closing_problems(name, own_link, facts))
 
     backed = company_details | facts
+    misplaced = [piece for piece in pieces if normalized(piece) not in backed and is_source_line(piece)]
+    if misplaced:
+        errors.append("a note may carry one address source line, as its last line")
+    if source_line:
+        errors.extend(source_line_problems(source_line, record))
     unsupported_claim = ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
-                         or any(normalized(piece) not in backed and piece not in asks and not LINK.fullmatch(piece)
+                         or any(normalized(piece) not in backed and piece not in asks and piece not in misplaced
+                                and not LINK.fullmatch(piece)
                                 and not (IDEA.match(normalized(piece)) and not has_student_claim(normalized(piece)))
                                 and normalized(piece) not in ("thanks,", "thanks.", "best,", "regards,")
                                 for piece in pieces[1:]))
     if unsupported_claim:
         errors.append("claim without company or profile evidence")
+    for piece in misplaced:
+        message = message.replace(piece, " ")
     errors.extend(proof_problems(email, subject + "\n" + message, record.get("sources", []),
                                  check_claim=not unsupported_claim))
 

@@ -29,7 +29,13 @@ link in the body. Size the ask to the proof: for an idea, whether it's worth bui
 look at it. Never ask for a job, an internship or a referral; the introduction already says
 what the student wants. End with a sign-off, the student's name and, if `profile.md` has one,
 their GitHub or portfolio link, each on its own line. That link doesn't count against the
-body's one link. No tracking, fake thread subjects, funding congratulations or stock AI
+body's one link. For a recipient in the EU or EEA, end the note with one more line, after the
+closing, saying where the address came from. Use the exact wording for the first contact's
+`deliverability`, with `<source>` replaced by its `deliverability_source` URL:
+`I found your address on <source>.` (`verified`),
+`I inferred your address from a colleague's address on <source>.` (`likely`) or
+`I guessed your address from your domain, <source>.` (`guess`). That line stays outside the
+90 words and the body's one link. No tracking, fake thread subjects, funding congratulations or stock AI
 phrases. Vary the subject and opener across the workspace. Preserve wording the student
 already rewrote unless they ask to change it.
 

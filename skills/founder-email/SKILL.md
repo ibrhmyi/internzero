@@ -55,7 +55,19 @@ Run `python3 scripts/verify.py <slug>` with the current company record's slug an
 confidence and source URL. Use DNS MX only;
 do not probe mail servers or use address-checking vendors. For a reported bounce, record it with
 `python3 scripts/build.py mark <slug> BOUNCED` and offer the next distinct person. Don't reuse an
-`invalid` address. A draft for an EU recipient includes one short line saying where the address
-came from.
+`invalid` address.
+
+A note to a recipient in the EU or EEA (from the company's `hq` or the person's own page) ends
+with one line saying where the address came from. Word it by the first contact's `deliverability`,
+with `<source>` replaced by its `deliverability_source` URL (dropping `https://` is fine):
+
+- `verified`: `I found your address on <source>.`
+- `likely`: `I inferred your address from a colleague's address on <source>.`
+- `guess`: `I guessed your address from your domain, <source>.`
+
+Put it on its own line as the last line of the note, after the closing. Lint accepts only that
+line, once, and prints the expected wording when it differs. It isn't a claim, and it doesn't
+count toward the 90 words or the body's one link. Without a checked address and a public source
+there is no line to write; run `verify.py` first.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.
