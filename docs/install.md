@@ -1,41 +1,66 @@
 # Install internzero
 
-Use Node.js 22.20 or newer for the skills installer and Python 3.10 or newer for the engine.
-Run `npx skills add ibrhmyi/internzero` from the project where you want to use the skills, and
-choose your agent when prompted. If the repository is private, your GitHub access must allow you to read it.
+## Install the skills
 
-internzero has no account or API key of its own. Sign in to the agent you already use. The host
-handles model access, account limits and billing; internzero doesn't buy credits, switch providers
-or fall back to an API key. To skip the installer prompt, append `--agent` and the target below.
+You'll need Node.js 22.20+ (with `npx`) for the installer and Python 3.10+ (`python3`) where
+your agent runs. No Python packages or separate internzero checkout are needed.
 
-| Host | Installer target | Account setup |
+From the folder you'll open in your agent, run:
+
+```sh
+npx skills add ibrhmyi/internzero
+```
+
+Choose your host, install **all seven skills**, and choose project scope if prompted. The
+`internzero` skill contains the Python scripts; the other skills use them. If the installer
+auto-selects a different host, append `--agent` and the target below (for example, `--agent cursor`).
+
+## Open your agent
+
+Sign in to your host, not internzero. Your host controls model access, quota, and billing.
+
+| Host | Installer target | Sign in and open the same folder |
 | --- | --- | --- |
-| Claude Code | `claude-code` | Run `claude auth login --claudeai` and sign in with an eligible Claude plan. Start `claude` in the project. |
-| Codex CLI | `codex` | Run `codex login`, choose **Sign in with ChatGPT**, and start `codex` in the project. [Codex authentication](https://developers.openai.com/codex/auth) |
+| [Claude Code](https://code.claude.com/docs/en/setup) | `claude-code` | Run `claude auth login` and sign in with an eligible Claude plan. Then run `claude` from the install folder. |
+| [Codex CLI](https://developers.openai.com/codex/cli/) | `codex` | Run `codex login` to sign in with ChatGPT. Then run `codex` from the install folder. [Codex authentication](https://developers.openai.com/codex/auth) |
+| [Cursor](https://cursor.com/download) | `cursor` | Sign in to the Cursor editor, open the install folder, and start a new chat in **Agent** mode. |
 | Gemini CLI | `gemini-cli` | If your Google account still has Gemini CLI access, run `gemini` in the project and choose **Sign in with Google**. [Gemini CLI authentication](https://geminicli.com/docs/get-started/authentication/) |
 | Antigravity CLI | `antigravity-cli` | Google moved unpaid-tier and Google One users from Gemini CLI to Antigravity CLI. [Follow Google's migration and sign-in instructions](https://antigravity.google/docs/cli/gcli-migration/) and open the CLI in the same project. |
-| Cursor | `cursor` | Sign in to Cursor, open the same folder, and use Agent chat with your Cursor account. |
 
-The installed `internzero` skill includes the Python scripts; no separate checkout is needed.
-The [engine](engine.md) looks for student data under `~/.internzero/`, not in the project.
+If your agent was already open when you installed the skills, start a new session in that folder.
 
-For account quota rather than API billing, check your host's authentication settings. Setup runs
-`python3 scripts/doctor.py --project "<absolute host project folder>"` from the installed skill's
-directory. It warns about `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY` in the host environment and looks for
-saved API configuration in standard Claude Code, Codex and Gemini CLI files. It reports names
-and locations, never key values. If it warns, follow the suggested `unset` command or remove
-the named setting, then restart the host and sign in. The check doesn't verify your plan.
+## Try one startup
 
-> Here's my resume, find me 5 startups to email.
+Share your résumé in your agent chat. Adapt the sentence about the work you want and replace
+`[startup]` with the company you want to try:
+
+> Set up internzero. Here's my résumé. I'm looking for a software engineering internship. Help me find one small thing I could build for [startup] and draft a note for me to review.
+
+Confirm the details the agent asks for, including your graduation date and when you're available.
+Your confirmed profile and drafts live in `~/.internzero/`, outside Git. Review the recipient and
+address source, then rewrite the opener in your own words. **Only you press send.** To build a
+shortlist instead, ask: “Here's my resume, find me 5 startups to email.”
+
+Want to see the output first? [Walk through the fictional demo](../examples/persona/README.md).
+
+### If setup warns about API billing
+
+The agent runs `python3 scripts/doctor.py --project "<absolute host project folder>"` from the
+installed skill directory. It warns about keys such as `ANTHROPIC_API_KEY` (which can override
+your Claude subscription), `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `GOOGLE_API_KEY`. It also checks
+some saved Claude Code, Codex, and Gemini CLI settings. It reports names and locations, never key
+values, and doesn't verify your plan. If you want to use your account quota, follow the warning
+to unset the named variable or remove the named setting, then restart your host and sign in.
 
 ## Claude Code plugin instead of the skills installer
 
-In Claude Code, run these commands, then start a new session and try the same prompt:
+If you prefer the plugin, skip `npx` (you still need Python). Run these commands **in Claude
+Code chat**, not your terminal:
 
 ```text
 /plugin marketplace add ibrhmyi/internzero
 /plugin install internzero@internzero
 ```
 
-Keep the Gmail connector on **ask before sending**.
+Start a new Claude Code session and try the same setup prompt. If you use the Gmail connector,
+keep it on **ask before sending**.

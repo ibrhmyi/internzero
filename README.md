@@ -1,26 +1,30 @@
 # internzero
 
+**Be intern zero:** the first intern at a startup that hasn't posted the role. A free, open-source skill for CS students.
+
 | Screened | Skipped | Sent | Replies | Calls | Interviews | Offers |
 | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | |
 
 This stays empty until Ibrahim fills it from his local ledger.
 
-**Install:** `npx skills add ibrhmyi/internzero` ([Claude Code with Claude, Codex with ChatGPT, Gemini CLI or Antigravity CLI with Google, and Cursor](docs/install.md)). Sign in to your host, not internzero.
+**Install:** `npx skills add ibrhmyi/internzero` ([setup for Claude Code, Codex, Cursor, and other supported hosts](docs/install.md)).
 
-**Try it on one startup tonight:** “Here's my résumé. Help me find one small thing I could build for [startup] and draft a note I can review.”
+**Try it on one startup tonight.** Share your résumé in your agent chat and replace `[startup]` with a company you want to work for:
+
+> Set up internzero. Here's my résumé. I'm looking for a software engineering internship. Help me find one small thing I could build for [startup] and draft a note for me to review.
 
 ![Terminal demo with fictional companies: from saved research to ready drafts, with nothing sent](examples/persona/demo.gif)
 
-[Read the fictional example and rerun the demo](examples/persona/README.md).
+[Walk through the fictional example](examples/persona/README.md) without sharing a résumé or signing in.
 
 ## What you get
 
-- A short list of startups with a dated reason to reach out.
-- A named contact with a source and confidence label for their address.
-- A small proof idea tied to the company's product and a note in your voice.
-- Private drafts and a warm-intro check. You decide whether to contact anyone.
-- A local ledger for the outcomes you report.
+- A short list of startups, each with a dated reason to reach out now.
+- One person to contact, with a source and confidence label for their address.
+- A small project idea tied to the product and a short draft you can make your own.
+- A warm-intro check using your own connections, if you share them.
+- A local ledger at `~/.internzero/` for the outcomes you report, not guesses about who opened a note.
 
 ## How it differs
 
