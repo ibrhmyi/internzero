@@ -481,6 +481,16 @@ class WorkspaceTest(unittest.TestCase):
         with (self.root / "pipeline.csv").open(encoding="utf-8") as f:
             self.assertEqual(next(csv.DictReader(f))["address_source"], "https://example.org")
 
+    def test_queue_links_a_founders_x_profile_but_never_other_hosts(self):
+        record = self.record("company-x")
+        record["contacts"][0]["x"] = "https://x.com/riley_test"
+        record["contacts"].append({"name": "Sam Lee", "title": "CEO", "x": "https://www.linkedin.com/in/sam"})
+        self.root.mkdir()
+        build.write_today([record])
+        today = (self.root / "today.md").read_text(encoding="utf-8")
+        self.assertIn("· [X](https://x.com/riley_test)", today)
+        self.assertNotIn("linkedin", today)
+
     def test_daily_cap_counts_first_time_sends_held_out_of_the_queue(self):
         sent, ready = self.record("acme"), self.record("other")
         sent["_path"].parent.mkdir(parents=True)
@@ -1173,3 +1183,53 @@ class VerifyTest(unittest.TestCase):
                 verify.main()
             save.assert_called_once_with(company)
         self.assertEqual(company["status"], "research")
+
+    def suggest(self, people, published=(), known=(), size=6, mx=True, site=None):
+        company = {"website": site or "https://www.example.org", "contacts": people, "known_emails": known,
+                   "team_size": size}
+        with (patch.object(signals, "page_emails", return_value=list(published)),
+              patch.object(verify, "has_mx", return_value=mx)):
+            verify.check(company, {})
+            if verify.suggest(company, {}):
+                verify.check(company, {})
+        return [(p.get("email"), p["deliverability"]) for p in people]
+
+    def test_small_team_without_a_published_address_gets_a_labeled_first_name_guess(self):
+        people = [{"name": "Riley Test", "title": "CTO"}, {"name": "José Núñez", "title": "CEO"}]
+        self.assertEqual(self.suggest(people), [("riley@example.org", "guess"), ("jose@example.org", "guess")])
+        self.assertEqual(people[0]["email_origin"], "pattern")
+        self.assertEqual(people[0]["deliverability_note"], "first-name guess for a team of 6; not published")
+        self.assertEqual(people[0]["deliverability_source"], "https://www.example.org")
+
+    def test_guess_needs_a_small_team_mx_and_no_usable_published_address(self):
+        self.assertEqual(self.suggest([{"name": "Riley Test"}], size=30), [(None, "invalid")])
+        self.assertEqual(self.suggest([{"name": "Riley Test"}], size=None), [(None, "invalid")])
+        self.assertEqual(self.suggest([{"name": "Riley Test"}], mx=None), [(None, "invalid")])
+        alias = {"name": "Founders", "email": "founders@example.org", "email_source": self.staff}
+        self.assertEqual(self.suggest([alias, {"name": "Riley Test"}], published=["founders@example.org"]),
+                         [("founders@example.org", "verified"), (None, "invalid")])
+
+    def test_published_colleague_pattern_beats_a_first_name_guess_at_any_size(self):
+        known = [{"name": "Casey Test", "email": "casey.test@example.org", "email_source": self.staff}]
+        people = [{"name": "Riley Quinn"}]
+        self.assertEqual(self.suggest(people, known=known, published=["casey.test@example.org"], size=40),
+                         [("riley.quinn@example.org", "likely")])
+        self.assertEqual(people[0]["deliverability_source"], self.staff)
+
+    def test_suggestion_never_repeats_an_address_already_on_the_record(self):
+        people = [{"name": "Riley Test", "email": "riley@example.org", "bounced": True},
+                  {"name": "Riley Other"}, {"name": "Sam Lee"}]
+        self.assertEqual(self.suggest(people), [("riley@example.org", "invalid"), (None, "invalid"),
+                                                ("sam@example.org", "guess")])
+
+    def test_verify_command_saves_suggestions(self):
+        company = {"slug": "acme", "website": self.site, "team_size": 4, "contacts": [{"name": "Riley Test"}]}
+        with (patch.object(build, "load", return_value=[company]), patch.object(build, "save") as save,
+              patch.object(build, "workspace_write"), patch.object(signals, "page_emails", return_value=[]),
+              patch.object(verify, "has_mx", return_value=True),
+              patch.object(sys, "argv", ["verify.py"]), contextlib.redirect_stdout(io.StringIO()) as out):
+            verify.main()
+        save.assert_called_once_with(company)
+        self.assertEqual((company["contacts"][0]["email"], company["contacts"][0]["deliverability"]),
+                         ("riley@example.org", "guess"))
+        self.assertIn("1 guess", out.getvalue())

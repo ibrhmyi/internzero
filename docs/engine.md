@@ -24,7 +24,11 @@ They use Python 3.10 or newer and no packages. Run the commands below from the i
   `known_emails` entries with `name`, `email` and `email_source` as pattern evidence. A
   supplied guess needs MX and stays a guess unless a distinct published address confirms
   the pattern. Only a directly published address is verified. Avoid shared inboxes other
-  than a published founders alias at a company under 20 people.
+  than a published founders alias at a company under 20 people. When a company publishes no
+  usable address, a named contact without one gets a labeled address on the website's domain
+  (MX required): a colleague's published pattern (`likely`), else the first name at a team of
+  ten or fewer (`guess`, marked `email_origin: pattern`). It never reuses an address already on
+  the record, so a bounce moves to the next person. A contact's `x` profile link appears in the queue.
 - `python3 scripts/build.py --check` validates company records without changing them. It warns
   if a READY note needs a review; the next rebuild returns that note to draft in the pipeline.
   `python3 scripts/build.py` writes `pipeline.csv` and `today.md` locally.

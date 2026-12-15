@@ -21,8 +21,13 @@ link for the student to open; do not fetch LinkedIn, invent URLs, or use people-
 
 Prefer an address the page actually publishes for that person (`verified` after checking), then a
 pattern confirmed by a distinct published address (`likely`), then a clearly labeled `guess` only
-on a domain with MX. Never invent an address. A guess supplied by the student stays a guess
-without independent evidence; do not make up a contact to fill the queue. Skip unknown addresses.
+on a domain with MX. Never write an address yourself. Record each sourced person, with or without
+an address, and the company's sourced `team_size`. When nothing usable is published, `verify.py`
+fills a labeled address on the company's own domain: a colleague's published pattern (`likely`),
+or the first name at a team of ten or fewer (`guess`). Tell the student a guess can bounce. A guess
+supplied by the student stays a guess without independent evidence; do not make up a contact to
+fill the queue. Skip a person `verify.py` leaves without an address. If the YC page lists the
+person's X profile, save it as `x` on the contact; the queue shows it as a link the student opens.
 The sole shared inbox exception is a published founders alias at a company under about 20 people.
 
 Store candidates in the company record's `contacts` list. Put the publishing page in

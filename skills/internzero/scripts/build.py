@@ -239,6 +239,13 @@ def contact_address(person):
     return (person.get("email") or "").strip().lower()
 
 
+def x_profile(person):
+    """The person's X profile from their YC page, as a link for the student to open."""
+    url = (person.get("x") or "").strip()
+    host = re.sub(r"^https?://(?:www\.)?", "", url.lower()).split("/")[0]
+    return url if public_url(url) and host in ("x.com", "twitter.com") else ""
+
+
 def primary_address(c):
     return contact_address((c.get("contacts") or [{}])[0])
 
@@ -498,7 +505,8 @@ def write_today(companies, *, valid=None, pending=()):
             L.append(f"- **{p['name']}**, {p['title']}: `{p.get('email') or 'no email found'}` "
                      f"({p.get('deliverability', 'unchecked')}"
                      f"{': ' + p['deliverability_note'] if p.get('deliverability_note') else ''})"
-                     + (f" · [address source]({p['deliverability_source']})" if p.get("deliverability_source") else ""))
+                     + (f" · [address source]({p['deliverability_source']})" if p.get("deliverability_source") else "")
+                     + (f" · [X]({x_profile(p)})" if x_profile(p) else ""))
         if c.get("signal"):
             sg = c["signal"]
             L.append(f"- Signal: {sg.get('title', '')}" + (f" ({sg['posted']})" if sg.get("posted") else "") +

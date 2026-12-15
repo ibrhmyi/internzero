@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Check supplied contacts in ~/.internzero/companies with publication evidence and MX only.
+"""Check contacts in ~/.internzero/companies with publication evidence and MX only.
 
-Run `python3 scripts/verify.py [company-slug ...]`. Never generate an address or send a message.
+Run `python3 scripts/verify.py [company-slug ...]`. When a company publishes no usable address, a
+named contact without one gets a labeled address on the company's own domain (MX required): the
+published pattern of a colleague (`likely`), or first name at a team of ten or fewer (`guess`).
+Never probes a mail server or sends a message.
 """
 import datetime as dt
 import json
 import re
 import shlex
 import sys
+import unicodedata
 import urllib.parse
 
 if __package__:
@@ -16,6 +20,7 @@ else:
     import build
     import signals
 
+GUESS_MAX_TEAM = 10
 ADDRESS = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.I)
 
 
@@ -39,6 +44,7 @@ def has_mx(domain, cache):
 
 
 def split_name(name):
+    name = "".join(ch for ch in unicodedata.normalize("NFKD", name) if not unicodedata.combining(ch))
     parts = [re.sub(r"[^a-z]", "", p.lower()) for p in name.split()]
     parts = [p for p in parts if p]
     return (parts[0], parts[-1]) if len(parts) >= 2 else ((parts[0], "") if parts else ("", ""))
@@ -119,6 +125,8 @@ def check(company, cache):
             mx = has_mx(domain, cache)
             if mx is True:
                 level, note, evidence = "guess", "same domain has MX; address not published", site
+                if person.get("email_origin") == "pattern":
+                    note = f"first-name guess for a team of {company.get('team_size')}; not published"
                 first, last = split_name(person.get("name") or "")
                 for k in known:
                     address, page = (k.get("email") or "").lower(), k.get("email_source") or ""
@@ -137,6 +145,47 @@ def check(company, cache):
         if any(person.get(key) != value for key, value in fields.items()):
             person.update(fields)
             changed = True
+    return changed
+
+
+def site_domain(company):
+    site = company.get("website") or ""
+    host = (urllib.parse.urlsplit(site).hostname or "").lower() if signals.public_url(site) else ""
+    return host.removeprefix("www.")
+
+
+def suggest(company, cache):
+    """Give named contacts without an address a labeled one, only when nothing usable is published."""
+    contacts = company.get("contacts", [])
+    if any(p.get("deliverability") == "verified" and not p.get("bounced") for p in contacts):
+        return False
+    domain = site_domain(company)
+    if not domain:
+        return False
+    size = company.get("team_size")
+    small = isinstance(size, int) and 0 < size <= GUESS_MAX_TEAM
+    known = [k for k in company.get("known_emails", []) if isinstance(k, dict)
+             and (k.get("email") or "").lower().endswith("@" + domain)]
+    patterns = [name for name in PATTERNS if name in learn_patterns(known)]
+    used = {(p.get("email") or "").lower() for p in contacts if p.get("email")}
+    changed = False
+    for person in contacts:
+        first, last = split_name(person.get("name") or "")
+        if person.get("email") or person.get("bounced") or not first:
+            continue
+        usable = [name for name in patterns if last or name == "first"]
+        if usable:
+            local, confidence = PATTERNS[usable[0]](first, last), "likely"
+        elif small:
+            local, confidence = first, "guess"
+        else:
+            continue
+        address = f"{local}@{domain}"
+        if address in used or has_mx(domain, cache) is not True:
+            continue
+        person.update(email=address, email_confidence=confidence, email_origin="pattern")
+        used.add(address)
+        changed = True
     return changed
 
 
@@ -159,6 +208,9 @@ def main():
         eligible = eligible[:10]
     for company in eligible:
         changed = check(company, cache)
+        if suggest(company, cache):
+            check(company, cache)
+            changed = True
         first = (company.get("contacts") or [{}])[0]
         if company.get("status") == "ready" and first.get("deliverability") == "invalid":
             company["status"] = "research"
