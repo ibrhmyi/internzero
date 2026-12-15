@@ -214,6 +214,7 @@ class BuildTonightTest(unittest.TestCase):
         folder = self.home / "proofs" / "orbit"
         self.assertTrue(folder.is_dir())
         self.assertIn(f"Build 1 of 3 this week: {folder.resolve()}", out)
+        self.assertIn("Run python3 scripts/build.py to refresh today.md", out)
         saved = build.load()[0]["proof_build"]
         self.assertEqual(saved["plan"], "A replay fixture for failing queries, timed on 3 runs")
         self.assertEqual(saved["folder"], str(folder.resolve()))

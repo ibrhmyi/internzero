@@ -134,7 +134,8 @@ def main():
             return 1
         build.save(record)
         print(f"Build {number} of {BUILDS_PER_WEEK} this week: {path}")
-        print("The queue lists it until the link is recorded as working. The student pushes it.")
+        print("Run python3 scripts/build.py to refresh today.md; it lists the build until the link is "
+              "recorded as working. The student pushes it.")
         return 0
     if args.dir:
         parser.error("--dir needs --start")

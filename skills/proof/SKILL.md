@@ -38,10 +38,11 @@ note, so keep it to one evening and stop when the time is up.
 1. Agree on one line with the student: what it does with something the company made public
    (their open repo, API, SDK or docs), and the one number it will measure. Size it to one to
    three hours: a benchmark, a small reproduction, a tiny integration or a good-first-issue fix.
-2. Run `python3 scripts/proof.py <slug> --start "<one-line plan>"`. It records the plan and
-   makes a folder outside `~/.internzero` (by default `~/internzero-proofs/<slug>`; pass
-   `--dir <folder>` for another). The queue lists the build until its link checks out, so the
-   student can pick it up later. It refuses a fourth build in seven days.
+2. Run `python3 scripts/proof.py <slug> --start "<one-line plan>"`. It records the plan, makes
+   a folder outside `~/.internzero` (by default `~/internzero-proofs/<slug>`; pass
+   `--dir <folder>` for another) and refuses a fourth build in seven days. Then
+   `python3 scripts/build.py` refreshes `today.md`, which lists the build until its link checks
+   out, so the student can pick it up later.
 3. Build it together in that folder. Keep it small, explain each step, and let the student
    write or change parts. The student runs it on their own machine and reads every file before
    it goes in a note. Take the number from their run; never estimate or invent one. If it
