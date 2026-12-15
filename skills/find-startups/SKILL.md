@@ -10,7 +10,8 @@ If the sibling `internzero` skill's `scripts/` directory can't be found, stop an
 Read the student's local interests and availability and honor `feedback.md` and `do-not-contact.md`.
 Do not target by work authorization. Run Python commands from the sibling `internzero` skill directory
 in the same installation, which bundles the engine. Start with `python3 scripts/discover.py --roles`.
-It shortlists five by default and caps research at ten.
+It reads up to ten companies and keeps the best five, internships first. The first time, add
+`--save --tags "<their interests>"` (and `--where "<city>"` if they named one) so later runs reuse them.
 
 For a named company, research just that company. Use the yc-oss mirror for discovery, individual YC
 company pages, the company's own site and Greenhouse, Lever or Ashby. Use `scripts/signals.py` to

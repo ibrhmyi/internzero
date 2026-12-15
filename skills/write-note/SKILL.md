@@ -41,12 +41,15 @@ Do not grant mailbox access. The student reviews the recipient and text.
 and `company_details` entries with the exact draft sentence as
 `text` and its supporting `url` (also in the record's `sources`). Confirm the supporting
 page actually backs the sentence. Match each student claim to a standalone confirmed fact in
-`profile.md`; don't add facts just to make the draft pass. Keep ideas separate from claims,
+`profile.md`. If a claim needs new wording, add it under `## Proposed` in `profile.md` and ask the
+student to confirm it; the gate ignores proposed lines. Never add or change confirmed facts just to
+make the draft pass, and never cut what the company would get out of the idea to fit the word limit. Keep ideas separate from claims,
 for example, “I could add a local replay fixture.” For the ask, use a standalone question such as
 “Could we talk for 15 minutes this week?” Use `proof` to record a working link before
 mentioning an artifact, including in a follow-up. Lint only reads the saved check.
 Run `python3 scripts/lint.py <slug>` and fix the
-reported issues without inventing evidence.
+reported issues without inventing evidence. Show the student the draft as soon as it exists, with
+the lint result and review verdict, even before it's READY.
 
 **Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read as
 a busy founder and say whether it would answer, what caught its attention, and what felt generic

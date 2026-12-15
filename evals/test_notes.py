@@ -171,6 +171,16 @@ class NoteFixtures(unittest.TestCase):
         self.assertEqual(evaluate({**case, "profile": f"- {intro}"}), [])
         self.assertEqual(evaluate(case), ["claim without company or profile evidence"])
 
+    def test_proposed_wording_backs_no_claim_until_the_student_confirms_it(self):
+        detail = "Orbit's CLI saves failing queries as fixtures."
+        intro = "I'm a CS student at Example University, graduating in May 2028 and looking for a summer internship."
+        body = f"{detail}\n{intro}\nI could add a replay fixture so users can isolate parse failures.\nCould we talk for 15 minutes this week?"
+        case = {"detail": detail, "subject": "A replay for parse failures", "body": body}
+        proposed = f"# Profile\n- Graduates in May 2028.\n\n## Proposed introductions\n- {intro}\n\n## Proof bank\n- none yet"
+        self.assertEqual(evaluate({**case, "profile": proposed}), ["claim without company or profile evidence"])
+        confirmed = proposed.replace("## Proposed introductions", "## Confirmed internship introductions")
+        self.assertEqual(evaluate({**case, "profile": confirmed}), [])
+
     def test_replacing_confirmed_intro_invalidates_drafts_with_old_details(self):
         detail = "Orbit saves failing queries as fixtures."
         old_intro = "I'm graduating in May 2028 and looking for a summer internship."

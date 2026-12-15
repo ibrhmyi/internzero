@@ -87,7 +87,15 @@ def units(body, *, skip_greeting=True):
 
 
 def profile_facts(profile):
-    return {normalized(re.sub(r"^\s*[-*]\s+", "", line)) for line in profile.splitlines() if line.strip()}
+    """Lines the student confirmed. Wording under a "Proposed" heading waits for their confirmation."""
+    facts, proposed = set(), False
+    for line in profile.splitlines():
+        heading = re.match(r"^\s*#+\s+(.*)", line)
+        if heading:
+            proposed = "proposed" in heading[1].lower()
+        if line.strip() and not proposed:
+            facts.add(normalized(re.sub(r"^\s*[-*]\s+", "", line)))
+    return facts
 
 
 def words(text):

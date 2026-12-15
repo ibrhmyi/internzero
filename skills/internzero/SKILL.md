@@ -20,25 +20,35 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    same directory. Show any warnings so the student can unset the named variables or remove the named
    settings, then restart the host to use their account quota. Do not look up API key values or
    change the environment yourself.
-3. Ask for a resume and one sentence about the work they want. Offer about three short internship
-   introductions based on their details, including any suitable wording they provided. Ask the
-   student to confirm the variants together in the same follow-up as any missing essentials or
-   the first company. Save each as a standalone confirmed fact in `profile.md` and rotate the
-   exact wording without asking again. If enough variants are already confirmed, reuse them.
-   Save the other confirmed facts there too:
-   graduation date, availability, a small proof bank with real links, and a voice sample (their
-   own sentence works). Note unknowns instead of guessing. Work authorization is optional logistics,
-   never a targeting filter. Don't retain the original resume unless the student asks.
+3. Read the résumé and the student's one sentence about the work they want. Save their facts to
+   `profile.md` in their own wording: school, graduation date, availability if given, a proof bank
+   of real links, and one sentence of theirs as a voice sample. Note unknowns instead of guessing.
+   Work authorization is optional logistics, never a targeting filter. Don't retain the original
+   résumé unless the student asks. Put every sentence you compose, such as about three internship
+   introductions or a shortened project line, under a `## Proposed` heading. The note gate ignores
+   proposed lines until the student confirms them and you move them under
+   `## Confirmed internship introductions` or their facts. Never edit a confirmed line to make a
+   draft pass. Rotate confirmed introductions without asking again; if enough are confirmed,
+   reuse them.
    When graduation or internship availability changes, remove any introduction wording with the
-   old facts from `profile.md`. Ask the student to confirm updated variants together before saving
-   them in place of the old ones. Whenever the introductions, graduation date, or internship
-   availability in `profile.md` changes, run `python3 scripts/build.py --recheck-ready` before
-   presenting the queue. It moves any READY note that fails the gate back to draft.
-   Update affected unsent drafts and follow the `write-note` readiness steps again before
-   presenting them as ready.
-4. Try one company they name first; aim for a draft in minutes. If they're already set up and want
-   a daily queue, start at five first-time notes, never over ten. Check `do-not-contact.md` before
-   researching or drafting, and honor skips in `feedback.md`. Read one company at a time.
+   old facts from `profile.md` and propose updated variants for the student to confirm together.
+   Whenever the introductions, graduation date, or internship availability in `profile.md`
+   changes, run `python3 scripts/build.py --recheck-ready` before presenting the queue. It moves
+   any READY note that fails the gate back to draft. Update affected unsent drafts and follow the
+   `write-note` readiness steps again before presenting them as ready.
+4. Make the first answer a real draft, and ask nothing before it. Take one company all the way:
+   the one the student named, or the top of
+   `python3 scripts/discover.py --roles --save --tags "<their interests>"`, which also keeps their
+   interests for later runs. Find the recipient and labeled address with `founder-email`, pick an
+   idea with `proof`, and write the note with `write-note`, including the founder's-eye verdict.
+   Show the draft with its address label and source even though it isn't READY yet. For a
+   shortlist, list the other companies with their signal and recipient. Then ask at most two
+   questions together: confirm or edit the proposed lines and rewrite the opener in their own
+   words, and one missing essential, such as availability or a project link. When they answer,
+   move the confirmed lines out of `## Proposed` and finish the `write-note` readiness steps.
+   If they're already set up and want a daily queue, start at five first-time notes, never over
+   ten. Check `do-not-contact.md` before researching or drafting, and honor skips in
+   `feedback.md`. Read one company at a time.
 
 ## Route the next step
 
