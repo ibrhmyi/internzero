@@ -1,0 +1,58 @@
+[
+  {
+    "slug": "coilmere-tools",
+    "company": "Coilmere Tools",
+    "domain": "coilmere.example.org",
+    "location": "Edinburgh, UK",
+    "team_size": 85,
+    "target_team": "Build Tools",
+    "candidates": [
+      {"name": "Ravi Muir", "title": "CTO", "team": "Engineering"},
+      {"name": "Mika Snow", "title": "Recruiter", "team": "Build Tools"},
+      {"name": "Noa Moss", "title": "Hiring Manager", "team": "Build Tools"}
+    ],
+    "expected": {"name": "Noa Moss"}
+  },
+  {
+    "slug": "runnelboard",
+    "company": "Runnelboard",
+    "domain": "runnelboard.example.net",
+    "location": "Chicago, US",
+    "team_size": 680,
+    "target_team": "Observability",
+    "candidates": [
+      {"name": "Ari Brooks", "title": "Engineering Manager", "team": "Security"},
+      {"name": "Nia Birch", "title": "Engineering Manager", "team": "Observability"},
+      {"name": "Sol Page", "title": "Founder", "team": "Executive"}
+    ],
+    "expected": {"name": "Nia Birch"}
+  },
+  {
+    "slug": "latchharbor",
+    "company": "Latchharbor",
+    "domain": "latchharbor.example.com",
+    "location": "Melbourne, Australia",
+    "team_size": 1000,
+    "target_team": "Fleet Platform",
+    "candidates": [
+      {"name": "Jules Alder", "title": "Engineering Lead", "team": "Fleet Platform"},
+      {"name": "Ames Dell", "title": "Hiring Manager", "team": "Mobile"},
+      {"name": "Cam Lark", "title": "Staff Engineer", "team": "Fleet Platform"}
+    ],
+    "expected": {"name": "Jules Alder"}
+  },
+  {
+    "slug": "grainskein",
+    "company": "Grainskein",
+    "domain": "grainskein.example.org",
+    "location": "Amsterdam, Netherlands",
+    "team_size": 210,
+    "target_team": "Payments",
+    "candidates": [
+      {"name": "Eli Wren", "title": "Engineering Lead", "team": "Payments"},
+      {"name": "Rue Glen", "title": "Engineering Lead", "team": "Payments"},
+      {"name": "Max Sedge", "title": "CTO", "team": "Engineering"}
+    ],
+    "expected": {"name": null}
+  }
+]

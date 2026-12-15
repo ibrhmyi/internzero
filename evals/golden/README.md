@@ -34,3 +34,36 @@ percentage is all 25 cases, including fetch failures and skips:
 
 This measures the scripted workflow on a handpicked, source-known cohort. It does not
 measure an interactive host agent, generalize to all startups, or prove a mailbox receives mail.
+
+## Offline recipient selection
+
+Run the two larger-team cohorts separately from the live address eval:
+
+```sh
+python3 -m evals.golden.run --cohort larger-teams
+python3 -m evals.golden.run --cohort held-out
+```
+
+Each cohort uses fictional companies, invented candidate names, and reserved domains.
+They cover non-San Francisco locations and have the following case counts:
+
+| Cohort | 50–199 people | 200–999 people | 1,000+ people |
+| --- | ---: | ---: | ---: |
+| Larger teams | 2 | 1 | 1 |
+| Held out | 1 | 2 | 1 |
+
+Use `larger-teams.json` when changing the reference selector; keep `held-out.json`
+separate for scoring, not for tuning the selector or supplying examples to it. The
+cohorts share no companies or candidates. This is a checked-in regression holdout,
+not a blind sample of real companies.
+
+The offline runner gives the reference selector only the headcount, target team,
+and candidate names, titles, and team assignments. It scores the selected name
+against `expected.name`; `null` is an expected skip. Cases include executives and
+wrong-team leads as distractors, a team with no eligible recipient, and an
+ambiguous team with two equally eligible leads.
+
+The reference selector checks the size-and-role rule from `founder-email` on
+structured inputs. It does not test how a host agent discovers people or
+interprets arbitrary job titles. No addresses are collected or verified in these
+cohorts, and their scores are not pooled with the live founder-email metrics.
