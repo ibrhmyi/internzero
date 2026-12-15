@@ -168,6 +168,22 @@ artifact is the product.
    at seed or later. Drop 2-person teams by default. Shuffle within the top ~20 so students don't converge on
    the same founders. Add the non-hiring YC list so "hasn't posted the role" is true.
 
+**P0 status (shipped 2026-12-15 on `claude/dreamy-maxwell-pfogl2`).** All four items above are in.
+Same fictional student, same prompt, fresh install, no network shim:
+
+| | Before P0 | After P0 |
+| --- | --- | --- |
+| First draft | After 2 turns, 182 s, $1.48 | In turn 1, 148 s, $0.89 |
+| Address on that draft | `founders@` team inbox | The founder's own address, labeled `guess`, with a bounce warning |
+| Shortlist | Three 2-person teams; identical for every student | 5–20 people; varies by student and day |
+| Questions to the student | 4 before any draft, then 4 more | 2, after the draft |
+| Founder's-eye review | "leaning no" | Still "leaning no": no link to anything built, and a call is a big ask |
+
+On the same 15 YC companies, those with a labeled address went from 5 to 12 (3 verified, 9 first-name
+guesses); 12 also show the founder's X link. Guesses are unconfirmed until real use shows their bounce rate.
+The remaining "leaning no" is what items 5 and 6 address. The agent also still reads `lint.py` to learn
+the gate's rules, so lint's messages should say what would pass.
+
 ### P1: the wedge (next 2 weeks)
 
 5. **"Build it tonight" mode as the hero path.** Pick something the company has made public: their open
