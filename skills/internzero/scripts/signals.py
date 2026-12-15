@@ -20,6 +20,9 @@ BOARD_PATTERNS = [
     ("ashby", r"jobs\.ashbyhq\.com/([A-Za-z0-9_.%-]+)"),
 ]
 SKIP_TOKENS = {"embed", "js", "v1", "api"}
+# Names a proxy could resolve to a private network; never fetch them through one.
+PRIVATE_SUFFIXES = (".local", ".localhost", ".localdomain", ".internal", ".intranet", ".lan", ".home",
+                    ".corp", ".home.arpa")
 
 
 def global_address(address):
@@ -68,6 +71,54 @@ def connect_public(address, timeout, source_address=None):
     raise error
 
 
+def proxied_target_allowed(hostport):
+    """A proxy resolves names itself, so check the target before handing it over: an IP must be
+    public, a name must look public, and a name this machine can resolve must resolve publicly."""
+    host = (urllib.parse.urlsplit("//" + hostport).hostname or "").lower().rstrip(".")
+    try:
+        return global_address(host)
+    except ValueError:
+        pass
+    if "." not in host or host.endswith(PRIVATE_SUFFIXES):
+        return False
+    try:
+        endpoints = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except OSError:
+        return True  # Only the proxy can resolve it.
+    return bool(endpoints) and all(global_address(endpoint[4][0]) for endpoint in endpoints)
+
+
+class GuardedProxyHandler(urllib.request.ProxyHandler):
+    """Use the student's HTTP(S) proxy settings, checking each target first, redirects included."""
+
+    def proxy_open(self, req, proxy, type):
+        if req.host and urllib.request.proxy_bypass(req.host):
+            return None  # Direct connection; connect_public checks the resolved address.
+        if not proxied_target_allowed(req.host):
+            raise ValueError("source URL is not a public host")
+        req.internzero_proxy = urllib.parse.urlsplit(proxy if "://" in proxy else "//" + proxy).hostname
+        return super().proxy_open(req, proxy, type)
+
+
+def connection_for(base, req):
+    """A connection for this request: only a proxied request may reach the (often local) proxy."""
+    proxy = (getattr(req, "internzero_proxy", None) or "").lower().rstrip(".")
+    if not proxy:
+        return base
+
+    def connect_proxy(address, timeout, source_address=None):
+        if address[0].lower().rstrip(".") != proxy:
+            raise ValueError("connection does not match the configured proxy")
+        return socket.create_connection(address, timeout, source_address)
+
+    class ProxiedConnection(base):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._create_connection = connect_proxy
+
+    return ProxiedConnection
+
+
 class PublicHTTPConnection(http.client.HTTPConnection):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -82,12 +133,12 @@ class PublicHTTPSConnection(http.client.HTTPSConnection):
 
 class PublicHTTPHandler(urllib.request.HTTPHandler):
     def http_open(self, req):
-        return self.do_open(PublicHTTPConnection, req)
+        return self.do_open(connection_for(PublicHTTPConnection, req), req)
 
 
 class PublicHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):
-        return self.do_open(PublicHTTPSConnection, req, context=self._context)
+        return self.do_open(connection_for(PublicHTTPSConnection, req), req, context=self._context)
 
 
 class PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -105,7 +156,8 @@ def open_public(url, timeout=15):
     if not public_url(url):
         raise ValueError("unsupported source URL")
     req = urllib.request.Request(url, headers=UA)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), PublicRedirectHandler(),
+    proxies = {scheme: proxy for scheme, proxy in urllib.request.getproxies().items() if scheme in ("http", "https")}
+    opener = urllib.request.build_opener(GuardedProxyHandler(proxies), PublicRedirectHandler(),
                                          PublicHTTPHandler(), PublicHTTPSHandler())
     return opener.open(req, timeout=timeout)
 

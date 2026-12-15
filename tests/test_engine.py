@@ -25,8 +25,8 @@ class WorkspaceTest(unittest.TestCase):
         with patch.object(signals, "get", side_effect=TimeoutError("network details")):
             with self.assertRaises(SystemExit) as error:
                 self.discover()
-        self.assertEqual(str(error.exception), "Could not load the yc-oss startup list. "
-                         "Check your connection or retry from a network that allows direct HTTPS.")
+        self.assertEqual(str(error.exception), "Could not load the yc-oss startup list. Check your connection. "
+                         "Behind a proxy, set HTTPS_PROXY; in a sandboxed agent, allow network access for this command.")
         self.assertTrue(error.exception.__suppress_context__)
 
     def setUp(self):
@@ -994,6 +994,49 @@ class SignalsTest(unittest.TestCase):
                     resolve.return_value = [public]
                     actual = connect(("example.org", 443), 1)
                     actual.connect.assert_called_once_with(public[4])
+
+    def test_proxy_targets_must_look_public_and_resolve_publicly_when_resolvable(self):
+        sock = signals.socket
+        private = [(sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("10.0.0.7", 0))]
+        public = [(sock.AF_INET, sock.SOCK_STREAM, sock.IPPROTO_TCP, "", ("8.8.8.8", 0))]
+        with patch.object(sock, "getaddrinfo", side_effect=sock.gaierror("proxy resolves it")):
+            self.assertTrue(signals.proxied_target_allowed("www.example.org:443"))
+            for host in ("intranet", "printer.local", "build.corp:443", "localhost", "10.1.2.3:443", "[::1]:443"):
+                with self.subTest(host=host):
+                    self.assertFalse(signals.proxied_target_allowed(host))
+        with patch.object(sock, "getaddrinfo", return_value=private):
+            self.assertFalse(signals.proxied_target_allowed("www.example.org"))
+        with patch.object(sock, "getaddrinfo", return_value=public):
+            self.assertTrue(signals.proxied_target_allowed("www.example.org"))
+
+    def test_proxy_handler_checks_targets_and_only_proxied_requests_reach_the_proxy(self):
+        handler = signals.GuardedProxyHandler({"https": "http://127.0.0.1:3128"})
+        with (patch.object(signals.urllib.request, "proxy_bypass", return_value=False),
+              patch.object(signals.socket, "getaddrinfo", side_effect=signals.socket.gaierror("no local DNS"))):
+            with self.assertRaisesRegex(ValueError, "not a public host"):
+                handler.proxy_open(signals.urllib.request.Request("https://build.internal/"),
+                                   "http://127.0.0.1:3128", "https")
+            request = signals.urllib.request.Request("https://www.example.org/team")
+            self.assertIsNone(handler.proxy_open(request, "http://127.0.0.1:3128", "https"))
+        self.assertEqual((request.host, request._tunnel_host), ("127.0.0.1:3128", "www.example.org"))
+
+        proxied = signals.connection_for(signals.PublicHTTPSConnection, request)("127.0.0.1", 3128)
+        with patch.object(signals.socket, "create_connection") as create:
+            proxied._create_connection(("127.0.0.1", 3128), 1)
+            create.assert_called_once_with(("127.0.0.1", 3128), 1, None)
+            with self.assertRaisesRegex(ValueError, "configured proxy"):
+                proxied._create_connection(("10.0.0.7", 3128), 1)
+        direct = signals.urllib.request.Request("https://www.example.org/")
+        self.assertIs(signals.connection_for(signals.PublicHTTPSConnection, direct), signals.PublicHTTPSConnection)
+
+    def test_open_public_uses_the_configured_proxies(self):
+        with (patch.object(signals.urllib.request, "getproxies",
+                           return_value={"https": "http://127.0.0.1:3128", "ftp": "http://127.0.0.1:21"}),
+              patch.object(signals.urllib.request, "build_opener") as opener):
+            signals.open_public("https://www.example.org/")
+        handler = opener.call_args.args[0]
+        self.assertIsInstance(handler, signals.GuardedProxyHandler)
+        self.assertEqual(handler.proxies, {"https": "http://127.0.0.1:3128"})
 
     def test_supported_job_boards_use_posting_dates(self):
         data = {

@@ -70,8 +70,8 @@ def main():
     try:
         companies = fetch()
     except (http.client.HTTPException, OSError, ValueError):
-        raise SystemExit("Could not load the yc-oss startup list. Check your connection or retry from a network "
-                         "that allows direct HTTPS.") from None
+        raise SystemExit("Could not load the yc-oss startup list. Check your connection. Behind a proxy, set "
+                         "HTTPS_PROXY; in a sandboxed agent, allow network access for this command.") from None
     out = []
     for c in companies:
         if c.get("status") not in (None, "Active") or not c.get("isHiring", True):

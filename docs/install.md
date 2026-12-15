@@ -52,6 +52,24 @@ some saved Claude Code, Codex, and Gemini CLI settings. It reports names and loc
 values, and doesn't verify your plan. If you want to use your account quota, follow the warning
 to unset the named variable or remove the named setting, then restart your host and sign in.
 
+### If the scripts can't reach the network
+
+The scripts read public pages: the yc-oss mirror, YC company pages, Greenhouse, Lever and Ashby
+boards, company sites, and DNS-over-HTTPS for MX records.
+
+- **Behind a proxy:** set `HTTPS_PROXY` (and `NO_PROXY` if needed) before you start your agent.
+  The scripts use it, but still refuse private or internal hosts.
+- **Codex CLI:** the default sandbox blocks network access. Approve the command when Codex asks,
+  or allow network in `~/.codex/config.toml`:
+
+  ```toml
+  [sandbox_workspace_write]
+  network_access = true
+  ```
+
+- **Cloud agents** (Claude Code on the web, Codex cloud): the environment's network settings
+  must allow the hosts above, and company sites vary, so a local install works best.
+
 ## Claude Code plugin instead of the skills installer
 
 If you prefer the plugin, skip `npx` (you still need Python). Run these commands **in Claude
