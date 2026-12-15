@@ -75,8 +75,12 @@ Don't dilute those with features other tools already do well.
    - No SMTP probing.
    - No team inboxes, except a published founders@ at a company under ~20 people.
    - A bounce marks the contact invalid and suggests the next person.
-5. **The note:** under 90 words, one small near-term ask (a 15-minute call this week), plain text, at most one
-   link, no tracking.
+5. **The note:** under 90 words before the sign-off, plain text, no tracking.
+   - One small ask, sized to the proof: for an idea, whether it's worth building or a 15-minute call this
+     week; for a shipped artifact, whether to keep going; for an issue or PR, a look at it. Never a job,
+     internship or referral in the first note.
+   - At most one link in the body (the proof). The sign-off may add one link to the student's own GitHub or
+     portfolio from `profile.md`.
 6. **Signals decide who to write to and when. They never write the first line.** The first line is about the
    product or the work.
 7. **Fewer, better.**
@@ -118,10 +122,11 @@ Don't dilute those with features other tools already do well.
    person to try after a bounce.
 6. **Note gate.** `scripts/lint.py` enforces all of this deterministically; a note can't be marked ready while
    it fails.
-   - At most 90 words.
+   - At most 90 words before the sign-off.
    - At least one sourced, company-specific detail.
    - Only claims backed by the profile.
-   - One ask, plain text, at most one link.
+   - One short question as the ask (a call only for 15 minutes this week; never a job, internship or
+     referral), plain text, at most one link in the body plus the student's own link in the sign-off.
    - Rejected: fake "Re:" subjects, banned AI-tell phrases (port jobhunter's list and extend it), funding
      congratulation openers, and notes too similar to any other note in the workspace (long shared word
      sequences, or the same opener or subject pattern as the last 3).

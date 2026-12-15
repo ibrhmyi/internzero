@@ -23,8 +23,13 @@ Offer one true proof point or a small idea they could actually build, and say wh
 company or its users would get out of it. Don't imply an artifact exists without a working
 link and the student's review.
 
-Draft at most 90 words of plain text, with one small ask for a 15-minute call this week and
-at most one link. No tracking, fake thread subjects, funding congratulations or stock AI
+Draft at most 90 words of plain text before the sign-off, with one small ask and at most one
+link in the body. Size the ask to the proof: for an idea, whether it's worth building or a
+15-minute call this week; for a shipped artifact, whether to keep going; for an issue or PR, a
+look at it. Never ask for a job, an internship or a referral; the introduction already says
+what the student wants. End with a sign-off, the student's name and, if `profile.md` has one,
+their GitHub or portfolio link, each on its own line. That link doesn't count against the
+body's one link. No tracking, fake thread subjects, funding congratulations or stock AI
 phrases. Vary the subject and opener across the workspace. Preserve wording the student
 already rewrote unless they ask to change it.
 
@@ -44,8 +49,8 @@ page actually backs the sentence. Match each student claim to a standalone confi
 `profile.md`. If a claim needs new wording, add it under `## Proposed` in `profile.md` and ask the
 student to confirm it; the gate ignores proposed lines. Never add or change confirmed facts just to
 make the draft pass, and never cut what the company would get out of the idea to fit the word limit. Keep ideas separate from claims,
-for example, “I could add a local replay fixture.” For the ask, use a standalone question such as
-“Could we talk for 15 minutes this week?” Use `proof` to record a working link before
+for example, “I could add a local replay fixture.” For the ask, use one standalone question of at most
+16 words, such as “Would that be worth building?” A call is always 15 minutes this week. Use `proof` to record a working link before
 mentioning an artifact, including in a follow-up. Lint only reads the saved check.
 Run `python3 scripts/lint.py <slug>` and fix the
 reported issues without inventing evidence. Show the student the draft as soon as it exists, with

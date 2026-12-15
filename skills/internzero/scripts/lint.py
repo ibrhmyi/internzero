@@ -27,6 +27,12 @@ CALL_ASK = re.compile(
     r"|(?:do you have|would you have|are you free for) (?:a )?15[- ]minute (?:call|chat)"
     r"|(?:do you have|would you have) 15 minutes (?:to talk|for a call)) this week\?", re.I,
 )
+CALL_WORDS = re.compile(r"\b(?:call|chat|talk|meet|meeting|zoom|coffee|phone)\b", re.I)
+BIG_ASK = re.compile(r"\b(?:intern|interns|internships?|jobs?|hire|hiring|referrals?|refer me|r[eé]sum[eé]s?|cvs?"
+                     r"|apply|applying|application|opportunit(?:y|ies)|openings?)\b", re.I)
+MAX_ASK_WORDS = 16
+SIGN_OFF = re.compile(r"(?:thanks|thank you|thanks again|best|best regards|all the best|regards|cheers)[,.!]?", re.I)
+NAME_WORD = re.compile(r"[^\W\d_][^\W\d_'’.-]*")
 CONDITION = r"(?:if|unless|assuming|supposing|in case)"
 IDEA = re.compile(rf"^(?:{CONDITION}\b[^,;]+[,;] )?(?:i could |i would |i'd |one idea is to )")
 ADVERBS = r"(?:(?:also|already|ever|just|now|once|still|then|[a-z]+ly) )*"
@@ -96,6 +102,54 @@ def profile_facts(profile):
         if line.strip() and not proposed:
             facts.add(normalized(re.sub(r"^\s*[-*]\s+", "", line)))
     return facts
+
+
+def name_line(line):
+    parts = line.split()
+    return (0 < len(parts) <= 4 and len(line) <= 40
+            and all(NAME_WORD.fullmatch(part) and part[0].isupper() for part in parts))
+
+
+def split_closing(body, facts=()):
+    """Split off the closing after the ask: a sign-off, the student's name and at most one link
+    of theirs, each on its own line. Returns the message, the name line and the link."""
+    lines = body.strip().splitlines()
+    filled = [index for index, line in enumerate(lines) if line.strip()]
+    cut, name, link = len(lines), None, None
+    if len(filled) > 2 and LINK.fullmatch(lines[filled[-1]].strip()):
+        above = lines[filled[-2]].strip()
+        if name_line(above) or SIGN_OFF.fullmatch(above):
+            link = note_links(lines[filled[-1]].strip())[0]
+            cut = filled.pop()
+    if len(filled) > 1 and name_line(lines[filled[-1]].strip()):
+        name = lines[filled[-1]].strip()
+        cut = filled.pop()
+    if len(filled) > 1 and SIGN_OFF.fullmatch(lines[filled[-1]].strip()):
+        cut = filled.pop()
+    return "\n".join(lines[:cut]).strip(), name, link
+
+
+def own_links(facts):
+    return {link.casefold().rstrip("/") for fact in facts for link in note_links(fact)}
+
+
+def closing_problems(name, link, facts):
+    errors = []
+    if name and not {word.casefold() for word in WORD.findall(name)} <= {word for fact in facts for word in words(fact)}:
+        errors.append("sign with your name as it appears in profile.md")
+    if link and (link.casefold().rstrip("/") not in own_links(facts) or not artifact_url_allowed(link, 2)):
+        errors.append("signature link must be your own public, untracked link from profile.md")
+    return errors
+
+
+def ask_problems(ask):
+    if not ask.endswith("?") or len(ask.split()) > MAX_ASK_WORDS:
+        return [f"ask must be one short question of at most {MAX_ASK_WORDS} words"]
+    if BIG_ASK.search(ask):
+        return ["ask must stay small: no job, internship or referral request"]
+    if CALL_WORDS.search(ask) and CALL_ASK.fullmatch(ask) is None:
+        return ["a call ask must be for 15 minutes this week"]
+    return []
 
 
 def words(text):
@@ -172,7 +226,7 @@ def unique_note(record, others, facts=()):
     company = record.get("company", "")
     subject = subject_pattern(email["subject"], company)
     first = opener_pattern(opener, company)
-    runs = set(similarity_runs(email["body"], facts))
+    runs = set(similarity_runs(split_closing(email["body"], facts)[0], facts))
     cutoff = note_date(record) if record.get("ready_on") or first_send_date(record) or record.get("_modified") else float("inf")
     prior = sorted(((date, c) for c in others if (date := note_date(c)) < cutoff),
                    key=lambda item: item[0], reverse=True)
@@ -183,7 +237,7 @@ def unique_note(record, others, facts=()):
         return False
     for _, other in prior:
         note = other["email"]
-        if any(run in runs for run in similarity_runs(note.get("body") or "", facts)):
+        if any(run in runs for run in similarity_runs(split_closing(note.get("body") or "", facts)[0], facts)):
             return False
     for _, other in recent:
         note, name = other["email"], other.get("company", "")
@@ -240,9 +294,11 @@ def problems(record, profile, companies=()):
         return ["missing note or subject"]
 
     errors = []
-    pieces = units(body)
+    facts = profile_facts(profile)
+    message, name, own_link = split_closing(body, facts)
+    pieces = units(message)
     opener = pieces[0] if pieces else ""
-    if len(body.split()) > MAX_WORDS:
+    if len(message.split()) > MAX_WORDS:
         errors.append(f"note exceeds {MAX_WORDS} words")
     if re.match(r"^re\s*:", subject, re.I):
         errors.append("fake Re: subject")
@@ -254,7 +310,6 @@ def problems(record, profile, companies=()):
         errors.append("banned phrasing: " + ", ".join(hits))
     if "\n" in subject or MARKUP.search(subject) or MARKUP.search(body):
         errors.append("note must be plain text")
-    facts = profile_facts(profile)
     company_details = {normalized(detail["text"]) for detail in email.get("company_details", [])
                        if detail.get("text") and detail.get("url") in record.get("sources", [])
                        and public_url(detail["url"]) and not has_student_claim(normalized(detail["text"]))}
@@ -264,8 +319,9 @@ def problems(record, profile, companies=()):
     asks = [piece for piece in pieces if piece.endswith("?") or ASK.search(piece)]
     if len(asks) != 1:
         errors.append("note needs exactly one ask")
-    elif CALL_ASK.fullmatch(asks[0]) is None:
-        errors.append("ask must be for a 15-minute call this week")
+    else:
+        errors.extend(ask_problems(asks[0]))
+    errors.extend(closing_problems(name, own_link, facts))
 
     backed = company_details | facts
     unsupported_claim = ((has_student_claim(normalized(subject)) and normalized(subject) not in facts)
@@ -275,7 +331,7 @@ def problems(record, profile, companies=()):
                                 for piece in pieces[1:]))
     if unsupported_claim:
         errors.append("claim without company or profile evidence")
-    errors.extend(proof_problems(email, subject + "\n" + body, record.get("sources", []),
+    errors.extend(proof_problems(email, subject + "\n" + message, record.get("sources", []),
                                  check_claim=not unsupported_claim))
 
     others = [c for c in companies if c.get("slug") != record.get("slug")

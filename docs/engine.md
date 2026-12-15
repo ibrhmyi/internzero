@@ -51,8 +51,10 @@ can set `role_keywords`, discovery filters, and a `daily_limit` up to ten. Never
 workspace a Git repo, copy it into a checkout, or commit or push student data.
 
 Open drafts with the company's product or work, never congratulations on funding. Use claims
-from `profile.md` and a sourced company detail. Use plain text, up to 90 words, at most one
-working link, and a single ask for a 15-minute call this week. Propose an idea unless the
+from `profile.md` and a sourced company detail. Use plain text, up to 90 words before the
+sign-off, at most one working link in the body, and a single short question sized to the
+proof (a call is always 15 minutes this week; never a job, internship or referral). The
+sign-off can add the student's own GitHub or portfolio link from `profile.md`. Propose an idea unless the
 student has actually shipped and reviewed the work. Use one unwrapped sentence per claim.
 Save the opening product detail and any other company claims in `email.company_details`
 as `{"text": "...", "url": "..."}` entries; the URL must also appear in `sources`. Put each

@@ -193,7 +193,9 @@ the gate's rules, so lint's messages should say what would pass.
    for volume days.
 6. **Let the note carry credibility.** Always allow a GitHub or portfolio link in the signature. Let the ask
    match the proof ("Want me to open the PR?", "Should I keep going?") instead of forcing a call.
-   *These change AGENTS.md rule 5; Ibrahim's call.*
+   *Done on 2026-12-15 at the owner's request: rule 5 now allows any short question sized to the proof (a
+   call is still 15 minutes this week; never a job, internship or referral) and one link of the student's
+   own from `profile.md` in the sign-off, outside the 90 words.*
 7. **Cut the ceremony.** One visible skill, with the others as reference files. Lint keeps only hard rules:
    length, no invented claims, no funding opener, no fake "Re:", one ask. Make the founder review advisory,
    make the opener rewrite a suggestion, and replace exact-string fact matching with a check that each claim

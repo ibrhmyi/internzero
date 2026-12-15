@@ -22,7 +22,8 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    change the environment yourself.
 3. Read the résumé and the student's one sentence about the work they want. Save their facts to
    `profile.md` in their own wording: school, graduation date, availability if given, a proof bank
-   of real links, and one sentence of theirs as a voice sample. Note unknowns instead of guessing.
+   of real links, and one sentence of theirs as a voice sample. Save their GitHub or portfolio
+   link as its own confirmed line; every note can sign with it. Note unknowns instead of guessing.
    Work authorization is optional logistics, never a targeting filter. Don't retain the original
    résumé unless the student asks. Put every sentence you compose, such as about three internship
    introductions or a shortened project line, under a `## Proposed` heading. The note gate ignores

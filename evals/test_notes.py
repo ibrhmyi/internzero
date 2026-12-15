@@ -306,3 +306,71 @@ class NoteFixtures(unittest.TestCase):
                 changed = {**case, **{key: case[key].replace("I recently built", assertion)
                                       for key in ("body", "profile")}}
                 self.assertEqual(evaluate(changed), case["expected"])
+
+
+class AskAndClosing(unittest.TestCase):
+    DETAIL = "Orbit's CLI saves failing queries as fixtures."
+    IDEA = "I could add a replay fixture for the smallest failing query."
+    PROFILE = "# Rowan Vale\n- Portfolio: example.org/rowan-vale"
+
+    def check(self, ask, closing="", profile=PROFILE, middle=None, others=()):
+        body = f"{self.DETAIL} {middle or self.IDEA}\n\n{ask}" + (f"\n\n{closing}" if closing else "")
+        return evaluate({"detail": self.DETAIL, "subject": "Query fixtures", "body": body,
+                         "profile": profile, "others": list(others)})
+
+    def test_any_short_question_sized_to_the_proof_passes(self):
+        for ask in ("Would that be worth building?", "Should I make it?", "Want me to send it over?",
+                    "Could we talk for 15 minutes this week?", "Would a fixture like that help?"):
+            with self.subTest(ask=ask):
+                self.assertEqual(self.check(ask), [])
+
+    def test_big_long_or_vague_asks_fail(self):
+        cases = {
+            "Are you hiring interns this summer?": "ask must stay small: no job, internship or referral request",
+            "Could I send you my resume?": "ask must stay small: no job, internship or referral request",
+            "Could you refer me to your engineering lead?": "ask must stay small: no job, internship or referral request",
+            "Do you have any openings?": "ask must stay small: no job, internship or referral request",
+            "Would you be open to me building a tiny replay fixture for the parser and sharing it next week?":
+                "ask must be one short question of at most 16 words",
+            "Please let me know if that helps.": "ask must be one short question of at most 16 words",
+            "Could we chat next month?": "a call ask must be for 15 minutes this week",
+            "Would you have 30 minutes for a call?": "a call ask must be for 15 minutes this week",
+        }
+        for ask, error in cases.items():
+            with self.subTest(ask=ask):
+                self.assertEqual(self.check(ask), [error])
+
+    def test_closing_may_carry_a_name_and_one_link_from_the_profile(self):
+        ask = "Would that be worth building?"
+        for closing in ("Thanks,\nRowan Vale\nexample.org/rowan-vale", "Rowan\nhttps://example.org/rowan-vale/",
+                        "Best,\nRowan", "Cheers!\nexample.org/rowan-vale"):
+            with self.subTest(closing=closing):
+                self.assertEqual(self.check(ask, closing), [])
+        link_error = "signature link must be your own public, untracked link from profile.md"
+        self.assertEqual(self.check(ask, "Thanks,\nRowan Vale\nexample.net/someone-else"), [link_error])
+        tracked = "# Rowan Vale\n- Portfolio: example.org/rowan-vale?utm_source=note"
+        self.assertEqual(self.check(ask, "Thanks,\nRowan Vale\nexample.org/rowan-vale?utm_source=note", tracked),
+                         [link_error])
+        self.assertEqual(self.check(ask, "Thanks,\nMaya Ortiz"), ["sign with your name as it appears in profile.md"])
+        proposed = "## Proposed\n- Portfolio: example.org/rowan-vale\n# Rowan Vale"
+        self.assertEqual(self.check(ask, "Thanks,\nRowan Vale\nexample.org/rowan-vale", proposed), [link_error])
+
+    def test_the_closing_link_is_extra_but_the_body_still_has_one(self):
+        ask, closing = "Would that be worth building?", "Thanks,\nRowan Vale\nexample.org/rowan-vale"
+        self.assertEqual(self.check(ask, closing, middle=f"{self.IDEA}\nhttps://example.org/a\nhttps://example.org/b"),
+                         ["note has more than one link"])
+
+    def test_the_closing_is_outside_the_word_limit_and_the_similarity_check(self):
+        ask, closing = "Would that be worth building?", "Thanks,\nRowan Vale\nexample.org/rowan-vale"
+        room = lint.MAX_WORDS - len(self.DETAIL.split()) - len(ask.split()) - len("I could add".split())
+        for extra, expected in ((0, []), (1, [f"note exceeds {lint.MAX_WORDS} words"])):
+            idea = "I could add " + " ".join(["fixtures"] * (room + extra)) + "."
+            with self.subTest(words=lint.MAX_WORDS + extra):
+                self.assertEqual(self.check(ask, closing, middle=idea), expected)
+        other = {"company": "Quill", "subject": "Retry logs", "ready_on": "2026-08-01",
+                 "body": f"Quill lists retries by job. One idea is to sample them.\n\n{ask}\n\n{closing}"}
+        self.assertEqual(self.check(ask, closing, others=[other]), [])
+
+    def test_text_after_the_ask_that_is_not_a_closing_is_still_checked(self):
+        self.assertEqual(self.check("Would that be worth building?", "I built a parser for this."),
+                         ["claim without company or profile evidence"])
