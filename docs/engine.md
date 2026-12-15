@@ -66,6 +66,11 @@ before using it in a note. For a follow-up, put the proof fields under `followup
 or `followup_proof["2"]` and add `--followup 1` or `--followup 2`. The check uses guarded
 public HTTP; lint uses only the stored URL and result. A working link does not establish
 who made the artifact or whose repository hosts it.
+To build a rung 2 artifact with the student in one evening, run
+`python3 scripts/proof.py <slug> --start "<one-line plan>"`. It saves the plan in `proof_build`,
+makes a folder outside `~/.internzero` (`~/internzero-proofs/<slug>` unless `--dir` names
+another), and refuses a fourth build started in seven days. `today.md` lists the build until the
+first note's link is recorded as working. The student pushes the work; the scripts never do.
 For similarity it rejects a shared ten-word run anywhere in the saved notes, or a matching
 four-word opener or three-word subject pattern (normalizing the company name) in the three preceding notes.
 Recency uses the ready timestamp, falling back to the record's modification time for older notes.

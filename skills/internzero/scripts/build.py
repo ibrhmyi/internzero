@@ -460,6 +460,16 @@ def block(text):
     return f"{fence}\n{text}\n{fence}"
 
 
+def build_in_progress(c):
+    """An evening build the student started whose link isn't yet recorded as working on the first note."""
+    email = c.get("email") or {}
+    check = email.get("artifact_check") or {}
+    linked = (email.get("proof_rung") in (2, 3) and check.get("working") is True
+              and check.get("url") == email.get("artifact_url"))
+    return (bool((c.get("proof_build") or {}).get("plan")) and not linked
+            and c.get("status", "research") in ("research", "rewrite"))
+
+
 def write_today(companies, *, valid=None, pending=()):
     eligible = valid if valid is not None else [c for c in companies if not problems(c, companies=companies)]
     ready = sorted([c for c in eligible if c.get("status") == "ready"], key=queue_order)
@@ -513,6 +523,14 @@ def write_today(companies, *, valid=None, pending=()):
                      (f" · {sg['url']}" if sg.get("url") else ""))
         L += ["", f"**Subject:** {c['email']['subject']}", "", block(c["email"]["body"]), "",
               f"- [ ] SENT {c['slug']}", ""]
+    building = [c for c in companies if build_in_progress(c)]
+    if building:
+        L += ["## Builds in progress", ""]
+        for c in building:
+            b = c["proof_build"]
+            L.append(f"- {c.get('company') or c.get('slug')}: {b['plan']} · `{b.get('folder', '')}`"
+                     + (f" (started {b['started_on']})" if b.get("started_on") else ""))
+        L.append("")
     waiting = [c for c in eligible if c.get("status") == "sent" and not followup_due(c)]
     if waiting:
         L += ["## Waiting on reply", ""] + [f"- [ ] REPLIED {c['slug']}: {c['company']} (sent {c['sent_on']})" for c in waiting] + [""]

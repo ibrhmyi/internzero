@@ -181,3 +181,92 @@ class ProofTest(unittest.TestCase):
         self.assertEqual(lint.proof_problems({}, "I'd build a small parser."), [])
         source = "https://example.org/product"
         self.assertEqual(lint.proof_problems({}, source, [source]), [])
+
+
+class BuildTonightTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        home = Path(self.tmp.name)
+        for target, value in ((build, ("ROOT", home / ".internzero")), (proof, ("BUILD_HOME", home / "proofs"))):
+            patcher = patch.object(target, *value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.home = home
+
+    def record(self, slug, **extra):
+        path = build.workspace_path(f"companies/{slug}.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        record = {"_path": path, "slug": slug, "company": slug.title(), "status": "research", **extra}
+        build.save(record)
+        return record
+
+    def run_proof(self, *args):
+        out = io.StringIO()
+        with patch("sys.argv", ["proof.py", *args]), redirect_stdout(out):
+            code = proof.main()
+        return code, out.getvalue()
+
+    def test_start_records_the_plan_and_makes_a_folder_outside_the_workspace(self):
+        self.record("orbit")
+        code, out = self.run_proof("orbit", "--start", "  A replay fixture for   failing queries, timed on 3 runs ")
+        self.assertEqual(code, 0)
+        folder = self.home / "proofs" / "orbit"
+        self.assertTrue(folder.is_dir())
+        self.assertIn(f"Build 1 of 3 this week: {folder.resolve()}", out)
+        saved = build.load()[0]["proof_build"]
+        self.assertEqual(saved["plan"], "A replay fixture for failing queries, timed on 3 runs")
+        self.assertEqual(saved["folder"], str(folder.resolve()))
+        self.assertEqual(saved["started_on"], proof.dt.date.today().isoformat())
+        self.assertNotIn("proof_rung", build.load()[0].get("email", {}))
+
+    def test_restarting_keeps_the_start_date_and_does_not_count_twice(self):
+        self.record("orbit", proof_build={"plan": "old", "folder": "x", "started_on": "2026-01-02"})
+        record = build.load()[0]
+        path, number = proof.start_build(record, "new plan", [record], today=proof.dt.date(2026, 1, 5))
+        self.assertEqual((record["proof_build"]["started_on"], record["proof_build"]["plan"], number),
+                         ("2026-01-02", "new plan", 1))
+
+    def test_a_fourth_build_in_seven_days_is_refused(self):
+        today = proof.dt.date(2026, 3, 10)
+        others = [{"slug": f"c{day}", "proof_build": {"plan": "p", "started_on": f"2026-03-{day:02d}"}}
+                  for day in (4, 8, 10)]
+        record = {"slug": "orbit"}
+        with self.assertRaisesRegex(ValueError, "3 builds started in the last 7 days"):
+            proof.start_build(record, "plan", [*others, record], today=today)
+        others[0]["proof_build"]["started_on"] = "2026-03-03"
+        _, number = proof.start_build(record, "plan", [*others, record], today=today)
+        self.assertEqual(number, 3)
+
+    def test_plans_must_be_one_line_and_folders_stay_out_of_the_workspace(self):
+        record = {"slug": "orbit"}
+        for plan in ("", "   ", " ".join(["word"] * 41)):
+            with self.subTest(plan=plan[:10]), self.assertRaisesRegex(ValueError, "one line"):
+                proof.start_build(record, plan, [record])
+        for folder in (build.ROOT, build.ROOT / "builds" / "orbit", self.home):
+            with self.subTest(folder=folder), self.assertRaisesRegex(ValueError, "outside ~/.internzero"):
+                proof.start_build(record, "plan", [record], folder=str(folder))
+        self.assertNotIn("proof_build", record)
+        self.record("orbit")
+        self.assertEqual(self.run_proof("orbit", "--start", "plan", "--dir", str(build.ROOT / "x"))[0], 1)
+        for args in (("orbit", "--dir", "x"), ("orbit", "--start", "plan", "--followup", "1")):
+            with self.subTest(args=args), redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+                with patch("sys.argv", ["proof.py", *args]), patch("sys.stderr", io.StringIO()):
+                    proof.main()
+
+    def test_queue_lists_a_build_until_its_link_is_recorded_as_working(self):
+        record = self.record("orbit", proof_build={"plan": "A replay fixture", "folder": "/tmp/orbit-proof",
+                                                   "started_on": "2026-03-10"})
+        build.write_today([record])
+        today = build.workspace_path("today.md").read_text(encoding="utf-8")
+        self.assertIn("## Builds in progress", today)
+        self.assertIn("- Orbit: A replay fixture · `/tmp/orbit-proof` (started 2026-03-10)", today)
+        url = "https://example.org/orbit-proof"
+        record["email"] = {"proof_rung": 2, "artifact_url": url,
+                           "artifact_check": {"url": url, "working": False}}
+        self.assertTrue(build.build_in_progress(record))
+        record["email"]["artifact_check"]["working"] = True
+        self.assertFalse(build.build_in_progress(record))
+        build.write_today([record])
+        self.assertNotIn("Builds in progress", build.workspace_path("today.md").read_text(encoding="utf-8"))
+        self.assertFalse(build.build_in_progress(dict(record, email={}, status="skipped")))

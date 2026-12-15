@@ -41,30 +41,34 @@ Use only clipboard-ready text, a `mailto:` link, an `.eml` file or a Gmail draft
 offers a dedicated draft action and the student explicitly chooses it. Prefer text by default.
 Do not grant mailbox access. The student reviews the recipient and text.
 
-**Gate:** Save the draft with status `research` or `rewrite`. In `email`, keep the
-`subject`, the `body`, the selected `proof_rung` as an integer (use 1 for the default idea),
-and `company_details` entries with the exact draft sentence as
-`text` and its supporting `url` (also in the record's `sources`). Confirm the supporting
-page actually backs the sentence. Match each student claim to a standalone confirmed fact in
-`profile.md`. If a claim needs new wording, add it under `## Proposed` in `profile.md` and ask the
-student to confirm it; the gate ignores proposed lines. Never add or change confirmed facts just to
-make the draft pass, and never cut what the company would get out of the idea to fit the word limit. Keep ideas separate from claims,
-for example, “I could add a local replay fixture.” For the ask, use one standalone question of at most
-16 words, such as “Would that be worth building?” A call is always 15 minutes this week. Use `proof` to record a working link before
-mentioning an artifact, including in a follow-up. Lint only reads the saved check.
-Run `python3 scripts/lint.py <slug>` and fix the
-reported issues without inventing evidence. Show the student the draft as soon as it exists, with
-the lint result and review verdict, even before it's READY.
+**Gate:** Save the draft with status `research` or `rewrite`. In `email`, keep the `subject`,
+the `body`, the selected `proof_rung` as an integer (use 1 for the default idea), and
+`company_details` entries with the exact draft sentence as `text` and its supporting `url` (also
+in the record's `sources`). Confirm the supporting page actually backs the sentence. Match each
+student claim to a standalone confirmed fact in `profile.md`. If a claim needs new wording, add
+it under `## Proposed` in `profile.md` and ask the student to confirm it; the gate ignores
+proposed lines. Never add or change confirmed facts just to make the draft pass, and never cut
+what the company would get out of the idea to fit the word limit. Keep ideas separate from
+claims, for example, “I could add a local replay fixture.” For the ask, use one standalone
+question of at most 16 words, such as “Would that be worth building?” A call is always 15
+minutes this week. Use `proof` to record a working link before mentioning an artifact, including
+in a follow-up. Lint only reads the saved check. For rung 2 or 3, put the confirmed sentence
+about the work and its link right after the introduction, lead with what it does and the number,
+and ask something like “Want me to keep going?” Run `python3 scripts/lint.py <slug>` and fix the
+reported issues without inventing evidence. Show the student the draft as soon as it exists,
+with the lint result and review verdict, even before it's READY.
 
-**Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read as
-a busy founder and say whether it would answer, what caught its attention, and what felt generic
-or unclear. Share that judgment with the student. Record the verdict on the saved text with
-`python3 scripts/build.py review <slug> <yes|no|"leaning no">`. If it isn't an unqualified `yes`,
-keep the note private, revise it, and ask a fresh
-reviewer again. If a fresh context isn't available, leave the draft unchecked; do not claim a
-review ran. Ask the student to rewrite the opening line in their own words. Keep their wording
-and confirm its source again. Clear the old verdict when revising a reviewed draft, then rerun
-lint and obtain a fresh verdict on the final text. Only after the student's rewrite, passing lint,
-and a recorded `yes` on the final note, run `python3 scripts/build.py mark <slug> READY`.
+**Founder's-eye review:** Start a fresh context with only the subject and note. Ask it to read
+as a busy founder and say whether it would answer, what caught its attention, and what felt
+generic or unclear. Share that judgment with the student. Record the verdict on the saved text
+with `python3 scripts/build.py review <slug> <yes|no|"leaning no">`. If it isn't an unqualified
+`yes`, keep the note private, revise it, and ask a fresh reviewer again. When the reviewer wants
+to see the idea working rather than described, stop rewording and offer `proof`'s
+build-it-tonight path. If a fresh context isn't available, leave the draft unchecked; do not
+claim a review ran. Ask the student to rewrite the opening line in their own words. Keep their
+wording and confirm its source again. Clear the old verdict when revising a reviewed draft, then
+rerun lint and obtain a fresh verdict on the final text. Only after the student's rewrite,
+passing lint, and a recorded `yes` on the final note, run
+`python3 scripts/build.py mark <slug> READY`.
 
 Never send, reply or forward a message on the student's behalf. The student presses send.

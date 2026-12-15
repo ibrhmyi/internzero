@@ -53,6 +53,7 @@ TRIGGERS = {
     "proof": (
         "I have one evening; help me plan a proof project.",
         "Could you review an artifact link?",
+        "Let's build it tonight so the note has a link.",
     ),
     "warm-paths": (
         "Read Connections.csv and see if I know the founder.",

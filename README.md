@@ -52,7 +52,7 @@ Share what helped, without publishing anyone's contact details.
 - [find-startups](skills/find-startups/SKILL.md): Find companies with dated signals.
 - [founder-email](skills/founder-email/SKILL.md): Pick the right recipient and check address provenance.
 - [write-note](skills/write-note/SKILL.md): Draft and check a short note.
-- [proof](skills/proof/SKILL.md): Pick a small idea or check a student-owned artifact.
+- [proof](skills/proof/SKILL.md): Pick a small idea, build it with you in one evening, or check a link to your work.
 - [warm-paths](skills/warm-paths/SKILL.md): Check your own connections and draft an introduction.
 - [replies](skills/replies/SKILL.md): Turn a response you share into one draft next step.
 

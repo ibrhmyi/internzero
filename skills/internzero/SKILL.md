@@ -45,7 +45,9 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
    Show the draft with its address label and source even though it isn't READY yet. For a
    shortlist, list the other companies with their signal and recipient. Then ask at most two
    questions together: confirm or edit the proposed lines and rewrite the opener in their own
-   words, and one missing essential, such as availability or a project link. When they answer,
+   words, and one missing essential, such as availability or a project link. If the review
+   wants to see the idea working, make the second question whether they'd like to build a
+   rough version tonight with `proof`. When they answer,
    move the confirmed lines out of `## Proposed` and finish the `write-note` readiness steps.
    If they're already set up and want a daily queue, start at five first-time notes, never over
    ten. Check `do-not-contact.md` before researching or drafting, and honor skips in
@@ -56,7 +58,8 @@ pack by name when they are not already loaded. Do not run the old hosted prototy
 - `find-startups` returns a short, dated shortlist or SKIP.
 - `founder-email` chooses the person and records address provenance.
 - `warm-paths` checks whether the student has a connection before drafting.
-- `proof` suggests a small, student-owned piece of work.
+- `proof` suggests a small, student-owned piece of work and can build it with them in one
+  evening. When `today.md` lists a build in progress, offer to pick it up.
 - `write-note` prepares a private draft. It stays in research until it passes lint, gets a fresh
   founder review, and the student rewrites the opener and the revised note passes lint.
 - `replies` coaches the next step from a response the student shares.

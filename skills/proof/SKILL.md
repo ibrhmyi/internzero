@@ -1,6 +1,6 @@
 ---
 name: proof
-description: Use to "plan a proof project", "pick a proof rung" or "review an artifact link" for one company.
+description: Use to "plan a proof project", "build it tonight", "pick a proof rung" or "review an artifact link" for one company.
 ---
 
 # proof
@@ -27,6 +27,33 @@ company's public repository. Run `python3 scripts/proof.py <slug>`. Include the 
 only if the command records its link as working. Recheck a changed URL; if it does not
 work, omit the artifact and use rung 1 instead. A check confirms that the link works,
 not who owns the work. Don't present agent-built work as the student's without their review.
+
+## Build it tonight
+
+A working thing gets answers that an idea doesn't. Offer this when the founder's-eye review
+says the idea needs to exist, or for the student's best targets, at most three a week. The
+student chooses; rung 1 is fine on other days. A build uses far more of their AI plan than a
+note, so keep it to one evening and stop when the time is up.
+
+1. Agree on one line with the student: what it does with something the company made public
+   (their open repo, API, SDK or docs), and the one number it will measure. Size it to one to
+   three hours: a benchmark, a small reproduction, a tiny integration or a good-first-issue fix.
+2. Run `python3 scripts/proof.py <slug> --start "<one-line plan>"`. It records the plan and
+   makes a folder outside `~/.internzero` (by default `~/internzero-proofs/<slug>`; pass
+   `--dir <folder>` for another). The queue lists the build until its link checks out, so the
+   student can pick it up later. It refuses a fourth build in seven days.
+3. Build it together in that folder. Keep it small, explain each step, and let the student
+   write or change parts. The student runs it on their own machine and reads every file before
+   it goes in a note. Take the number from their run; never estimate or invent one. If it
+   doesn't work by the end of the evening, say so and keep the note at rung 1.
+4. Help write a short README: what it does, how to run it, the number and how it was measured.
+   Suggest one line on how it was made, such as "Built with an AI pair programmer; I reviewed
+   and ran every step." The student decides.
+5. The student creates the public repository and pushes it. Give them the commands; never
+   create, publish or push it for them.
+6. Propose the note's sentence about it under `## Proposed` in `profile.md`: what they built
+   and the number, in their words. After they confirm it, save rung 2 and the link, run
+   `python3 scripts/proof.py <slug>`, and hand the draft to `write-note`.
 
 For an artifact in a follow-up, save the same fields under `followup_proof["1"]` or
 `followup_proof["2"]` and run the same command with `--followup 1` or `--followup 2`.
