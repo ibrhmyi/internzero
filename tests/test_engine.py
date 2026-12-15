@@ -13,7 +13,7 @@ import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 
-from skills.internzero.scripts import build, discover, lint, signals, verify
+from skills.internzero.scripts import build, discover, ledger, lint, signals, verify
 
 
 def days_ago(days):
@@ -138,6 +138,254 @@ class WorkspaceTest(unittest.TestCase):
             "contacts": [{"name": "Riley Test", "title": "CTO", "email": "riley@example.org",
                           "deliverability": "verified", "deliverability_source": site}],
         }
+
+    def build_cli(self, *args):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["build.py", *args]), contextlib.redirect_stdout(out):
+            build.main()
+        return out.getvalue()
+
+    def age_file(self, relative, days):
+        stamp = (dt.datetime.now() - dt.timedelta(days=days)).timestamp()
+        os.utime(self.root / relative, (stamp, stamp))
+
+    def test_do_not_contact_normalizes_entries_without_matching_unrelated_domains(self):
+        company = self.record("acme-labs")
+        company.update(company="Acme Labs", website="https://www.dev.example.org./careers")
+        for entry, scope in [
+            ("ACME   LABS", "company"), ("ACME-LABS", "company"), ("@example.org", "company"),
+            ("Riley   Test", "contact"), (" RILEY@EXAMPLE.ORG ", "contact"),
+            ("example.net", None), ("ample.org", None),
+        ]:
+            with self.subTest(entry=entry):
+                build.workspace_write(build.DNC_FILE, f"# Acme Labs\n* {entry}\n")
+                self.assertEqual(build.dnc_match(company), scope)
+                self.assertFalse(build.add_do_not_contact(entry.lower()))
+        self.assertIsNone(build.dnc_match(dict(company, website="https://[invalid")))
+
+    def test_block_removes_saved_ready_draft_and_disallows_ready_again(self):
+        company = self.record("acme")
+        build.save(company)
+        self.build_cli()
+        queue = self.root / "today.md"
+        self.assertIn(company["email"]["body"], queue.read_text())
+        self.assertIn("added to do-not-contact", self.build_cli("block", "Riley Test"))
+        self.assertEqual(build.load()[0]["status"], "rewrite")
+        self.assertNotIn(company["email"]["body"], queue.read_text())
+        with self.assertRaises(SystemExit) as error:
+            self.build_cli("mark", "acme", "READY")
+        self.assertEqual(error.exception.code, 1)
+        with self.assertRaises(SystemExit) as error:
+            self.build_cli("--check")
+        self.assertEqual(error.exception.code, 1)
+        self.assertIn("already on do-not-contact", self.build_cli("block", "riley test"))
+        self.assertEqual(build.do_not_contact(), {"riley test"})
+
+    def test_opt_out_stops_followup_on_original_thread_but_keeps_reported_reply(self):
+        company = self.record("acme")
+        self.assertTrue(build.apply_action(company, "SENT", sent_date=dt.date.fromisoformat(days_ago(8))))
+        self.build_cli()
+        queue = self.root / "today.md"
+        self.assertIn("FOLLOWUP acme", queue.read_text())
+        original = company["contacts"][0]["email"]
+        company["contacts"][0].update(name="New Founder", email="new@example.net")
+        build.save(company)
+        self.build_cli("block", original)
+        self.assertNotIn("FOLLOWUP acme", queue.read_text())
+        self.assertIn("nothing to change", self.build_cli("mark", "acme", "FOLLOWUP"))
+        self.build_cli("mark", "acme", "REPLIED", original)
+        self.build_cli("mark", "acme", "CLOSE")
+        saved = build.load()[0]
+        self.assertEqual(saved["status"], "closed")
+        self.assertEqual([e["kind"] for e in saved["ledger_events"]], ["SENT", "REPLIED"])
+
+    def test_block_records_checked_followup_without_scheduling_another(self):
+        company = self.record("acme")
+        address = company["contacts"][0]["email"]
+        self.assertTrue(build.apply_action(company, "SENT", sent_date=dt.date.fromisoformat(days_ago(12))))
+        self.build_cli()
+        queue = self.root / "today.md"
+        unchecked = "- [ ] FOLLOWUP acme"
+        self.assertIn(unchecked, queue.read_text())
+        build.workspace_write("today.md", queue.read_text().replace(unchecked, "- [x] FOLLOWUP acme"))
+        self.build_cli("block", address)
+        saved, = build.load()
+        self.assertEqual([e["kind"] for e in saved["ledger_events"]], ["SENT", "FOLLOWUP"])
+        self.assertNotIn("FOLLOWUP acme", queue.read_text())
+        self.assertIsNone(build.followup_due(saved))
+
+    def test_bounce_excludes_blocked_backup_and_never_suggests_company_opt_out(self):
+        company = self.record("acme")
+        company["contacts"] += [
+            {"name": "Blocked Backup", "email": "backup@example.net", "title": "CTO"},
+            {"name": "Allowed Backup", "email": "alternate@example.net", "title": "CEO"},
+        ]
+        build.add_do_not_contact("Blocked Backup")
+        self.assertTrue(build.apply_action(company, "SENT"))
+        bounced = self.build_cli("mark", "acme", "BOUNCED")
+        self.assertIn("next contact: Allowed Backup", bounced)
+        self.assertNotIn("Blocked Backup", bounced)
+        self.build_cli("mark", "acme", "UNDO")
+        build.add_do_not_contact("acme")
+        bounced = self.build_cli("mark", "acme", "BOUNCED")
+        self.assertNotIn("next contact", bounced)
+        self.assertNotIn("research another contact", bounced)
+
+    def test_discovery_excludes_blocked_companies_before_research_and_filters_founders(self):
+        for entry in ("c0", "@c1.example.com", "Company 2", "Blocked Founder"):
+            build.add_do_not_contact(entry)
+        info = {"founders": [{"name": "Blocked Founder"}, {"name": "Allowed Founder"}],
+                "yc_url": "https://example.org/company",
+                "jobs": [{"title": "Intern", "type": "internship", "posted": days_ago(1),
+                          "url": "https://example.org/intern"}]}
+        with (patch.object(discover, "fetch", return_value=self.companies(4)),
+              patch.object(signals, "yc", return_value=info) as yc):
+            company, = self.discover("--roles", "--limit", "1")
+        yc.assert_called_once_with("c3")
+        self.assertEqual([founder["name"] for founder in company["founders"]], ["Allowed Founder"])
+
+    def test_delete_record_refreshes_outputs_and_removes_only_matching_feedback(self):
+        deleted, kept = self.record("acme"), self.record("acme-labs")
+        self.assertTrue(build.apply_action(deleted, "REWRITE", "Private note\nSecond line"))
+        deleted["status"] = "ready"
+        build.save(deleted)
+        build.save(kept)
+        build.note_feedback("Skipped acme-labs: keep this")
+        build.add_do_not_contact("Nobody Test")
+        build.workspace_write("profile.md", "Keep the profile")
+        build.workspace_write("today.md", "- [x] SENT acme\n- [x] SENT acme-labs\n")
+        self.assertIn("deleted acme", self.build_cli("delete", "acme"))
+        saved, = build.load()
+        self.assertEqual((saved["slug"], saved["status"]), ("acme-labs", "sent"))
+        for path in ("today.md", "pipeline.csv"):
+            self.assertNotIn("\nacme,", (self.root / path).read_text())
+            self.assertNotIn("SENT acme\n", (self.root / path).read_text())
+        feedback = (self.root / "feedback.md").read_text()
+        self.assertNotIn("Private note", feedback)
+        self.assertNotIn("Second line", feedback)
+        self.assertIn("keep this", feedback)
+        self.assertEqual(build.do_not_contact(), {"nobody test"})
+        self.assertTrue((self.root / "profile.md").exists())
+
+    def test_delete_and_retention_remove_legacy_multiline_feedback(self):
+        before = "# Feedback\n\n- 2025-01-01: Skipped keep-before: Keep first\nKeep continuation\n"
+        after = "- 2025-01-03: Skipped keep-after: Keep last\nKeep another continuation\n"
+        private = ("- 2025-01-02: Asked to rewrite acme: Remove first line\n"
+                   "Remove private second line\n\n- Remove private bullet\n")
+        for command in (("delete", "acme"), ()):
+            with self.subTest(command=command):
+                build.save(self.record("acme"))
+                self.age_file("companies/acme.json", 200)
+                build.workspace_write("feedback.md", before + private + after)
+                self.build_cli(*command)
+                self.assertEqual((self.root / "feedback.md").read_text(), before + after)
+
+    def test_delete_all_requires_confirmation_and_keeps_only_dnc(self):
+        build.save(self.record("acme"))
+        build.add_do_not_contact("nobody@example.org")
+        build.workspace_write(".cache/nested/item", "old data")
+        build.workspace_write("Connections.csv", "local export")
+        for args in (("--all",), ("--all", "--yes", "extra"), ("../config",)):
+            with self.subTest(args=args), self.assertRaises(SystemExit):
+                self.build_cli("delete", *args)
+        self.assertTrue((self.root / "companies/acme.json").is_file())
+        link = self.root / "outside"
+        link.symlink_to(self.root.parent / "not-owned")
+        self.assertIn("kept do-not-contact.md", self.build_cli("delete", "--all", "--yes"))
+        self.assertEqual([p.name for p in self.root.iterdir()], [build.DNC_FILE])
+        self.assertEqual(build.do_not_contact(), {"nobody@example.org"})
+
+    def test_delete_refuses_symlinked_record_and_nested_git_workspace(self):
+        record = self.record("acme")
+        build.save(record)
+        alias = self.root / "companies/alias.json"
+        alias.symlink_to(record["_path"])
+        with self.assertRaisesRegex(SystemExit, "symlinked company"):
+            self.build_cli("delete", "alias")
+        (self.root / "nested/.git").mkdir(parents=True)
+        with self.assertRaisesRegex(SystemExit, "Git repository"):
+            self.build_cli("delete", "--all", "--yes")
+        self.assertTrue(record["_path"].is_file())
+
+    def test_retention_scrubs_stale_artifacts_but_preserves_stats_and_ledger(self):
+        old = self.record("acme")
+        self.assertTrue(build.apply_action(old, "SENT", sent_date=dt.date.fromisoformat(days_ago(195))))
+        first = old["ledger_events"][0]
+        first["private_note"] = "Remove this event detail"
+        old["ledger_events"] += [
+            {**first, "date": days_ago(192)},
+            {"kind": "REPLIED", "address": first["address"], "date": days_ago(191), "send_index": 1},
+            {"kind": "SENT", "date": days_ago(190), "address": "founders@example.org", "person": "team"},
+            {"kind": "CALL", "date": days_ago(190)},
+        ]
+        old.update(status="replied", replied_on=days_ago(191), followups=["Remove this follow-up"])
+        build.save(old)
+        build.save(self.record("fresh"))
+        build.workspace_write("Connections.csv", "old local export")
+        build.note_feedback("Asked to rewrite acme: Remove this feedback")
+        build.write_pipeline([old])
+        build.workspace_write("today.md", "Stale queue with " + first["address"])
+        build.add_do_not_contact("Nobody Test")
+        self.age_file("companies/acme.json", 180)
+        self.age_file("Connections.csv", 180)
+        before = build.load()
+        self.assertIn("removed personal data untouched for 180 days: acme, Connections.csv", self.build_cli())
+        after = build.load()
+        self.assertEqual(ledger.summarize(before), ledger.summarize(after))
+        self.assertEqual(build.stats(before), build.stats(after))
+        purged, fresh = after
+        self.assertEqual(purged["status"], "closed")
+        self.assertIn("contacts", fresh)
+        content = (self.root / "companies/acme.json").read_text()
+        for secret in ("riley", "founders@", "remove this", "diagnostics", "_undo"):
+            self.assertNotIn(secret, content.casefold())
+        self.assertNotIn("Remove this feedback", (self.root / "feedback.md").read_text())
+        self.assertNotIn("Stale queue", (self.root / "today.md").read_text())
+        self.assertNotIn("acme,acme,closed,Seed,San Francisco,Riley", (self.root / "pipeline.csv").read_text())
+        self.assertFalse((self.root / "Connections.csv").exists())
+        self.assertEqual(build.do_not_contact(), {"nobody test"})
+        self.assertNotIn("removed personal data", self.build_cli())
+        self.assertEqual((self.root / "companies/acme.json").read_text(), content)
+
+    def test_retention_on_mark_respects_minimum_recent_activity_and_read_only_check(self):
+        for slug in ("expired", "recent", "activity"):
+            build.save(dict(self.record(slug), status="research"))
+        self.age_file("companies/expired.json", 30)
+        self.age_file("companies/recent.json", 29)
+        activity = next(c for c in build.load() if c["slug"] == "activity")
+        activity.update(status="closed", sent_on=days_ago(5))
+        build.save(activity)
+        self.age_file("companies/activity.json", 60)
+        build.workspace_write("config.json", '{"retain_days": 5}')
+        build.workspace_write("Connections.csv", "fresh export")
+        self.build_cli("--check")
+        self.assertTrue(all("contacts" in c for c in build.load()))
+        self.assertIn("removed personal data untouched for 30 days: expired",
+                      self.build_cli("mark", "recent", "CLOSE"))
+        self.assertEqual([c["slug"] for c in build.load() if c.get("purged_on")], ["expired"])
+        self.assertTrue((self.root / "Connections.csv").is_file())
+        build.workspace_write("config.json", '{"retain_days": 500}')
+        self.age_file("companies/recent.json", 400)
+        self.assertNotIn("removed personal data", self.build_cli())
+
+    def test_reporting_new_milestone_precedes_retention(self):
+        old = self.record("acme")
+        self.assertTrue(build.apply_action(old, "SENT", sent_date=dt.date.fromisoformat(days_ago(200))))
+        self.age_file("companies/acme.json", 200)
+        self.build_cli("mark", "acme", "CALL")
+        saved, = build.load()
+        self.assertEqual([e["kind"] for e in saved["ledger_events"]], ["SENT", "CALL"])
+        self.assertNotIn("purged_on", saved)
+
+    def test_build_records_checked_close_before_retention(self):
+        old = self.record("acme")
+        self.assertTrue(build.apply_action(old, "SENT", sent_date=dt.date.fromisoformat(days_ago(200))))
+        self.age_file("companies/acme.json", 200)
+        build.workspace_write("today.md", "- [x] CLOSE acme\n")
+        self.assertIn("recorded CLOSE acme", self.build_cli())
+        saved, = build.load()
+        self.assertEqual(saved["status"], "closed")
+        self.assertNotIn("purged_on", saved)
 
     def test_basic_note_gate_at_90_words_and_no_funding_opener_after_greeting(self):
         ask = "Could we talk for 15 minutes this week?"
