@@ -191,6 +191,10 @@ the gate's rules, so lint's messages should say what would pass.
    pair-program it with the student in 1–3 hours. The student reviews and pushes it, and owns the result.
    The note opens with the link and one number ("cut cold start from 4.1 s to 1.3 s: <link>"). Rung 1 stays
    for volume days.
+   *Built on 2026-12-15: `proof.py <slug> --start` and the proof skill's "Build it tonight" steps. In a
+   live run the agent offered the build after a "leaning no" review, scoped it to the student's CPU-only
+   laptop, left the run and the push to the student, and refused to mark READY while the link check failed.
+   With the result and link in the note (numbers supplied by the test persona), a fresh review said yes.*
 6. **Let the note carry credibility.** Always allow a GitHub or portfolio link in the signature. Let the ask
    match the proof ("Want me to open the PR?", "Should I keep going?") instead of forcing a call.
    *Done on 2026-12-15 at the owner's request: rule 5 now allows any short question sized to the proof (a
