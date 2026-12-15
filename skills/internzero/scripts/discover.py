@@ -5,10 +5,14 @@
   python3 scripts/discover.py --limit 5 --roles
   python3 scripts/discover.py --where "san francisco" --tags "developer tools,infrastructure" --since 2023
 
-By default shortlist five, with a hard limit of ten. With --roles, read companies
-sequentially and prioritize recent relevant roles. A shortlist is not a verdict.
+By default shortlist five, with a hard limit of ten. Teams of three or more people are kept
+(--min-team 2 to include pairs); 5–50 people rank higher. Near-ties are shuffled per student and
+day so students with the same interests don't all reach the same founders (--seed to repeat a run).
+With --roles, research up to ten companies one at a time and keep the ones with the freshest
+relevant roles, internships first. --save stores --where, --tags and team limits in config.json.
+A shortlist is not a verdict.
 """
-import datetime as dt, http.client, json, re, sys, time
+import datetime as dt, hashlib, http.client, json, random, re, sys, time
 if __package__:
     from . import build, signals
 else:
@@ -50,6 +54,19 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
 
+def tiebreak(seed):
+    """A small per-name offset (under one tag match) that mixes near-ties, stable for one seed."""
+    def offset(name):
+        digest = hashlib.sha256(f"{seed}|{name}".encode()).digest()
+        return random.Random(digest).random() * 2
+    return offset
+
+
+def size_bonus(size):
+    """Small teams answer, but a team of two rarely has room to host an intern."""
+    return 2 if size and 5 <= size <= 50 else 0
+
+
 def main():
     if any(option in ("-h", "--help") for option in sys.argv[1:]):
         print(__doc__.strip())
@@ -58,10 +75,16 @@ def main():
     d = cfg.get("discover", {})
     where = [w.strip().lower() for w in (arg("--where") or ",".join(d.get("where", []))).split(",") if w.strip()]
     tags = [t.strip().lower() for t in (arg("--tags") or ",".join(d.get("tags", []))).split(",") if t.strip()]
-    min_team = int(arg("--min-team", d.get("min_team", 2)))
+    min_team = int(arg("--min-team", d.get("min_team", 3)))
     max_team = int(arg("--max-team", d.get("max_team", 200)))
     since = int(arg("--since", d.get("since", 2021)))
     limit = max(0, min(MAX_LIMIT, int(arg("--limit", DEFAULT_LIMIT))))
+    if "--save" in sys.argv:
+        cfg["discover"] = {**d, "where": where, "tags": tags, "min_team": min_team, "max_team": max_team,
+                           "since": since}
+        build.workspace_write("config.json", json.dumps(cfg, indent=1) + "\n")
+    seed = arg("--seed") or f"{build.workspace_path('.')}|{dt.date.today().isoformat()}"
+    jitter = tiebreak(seed)
 
     have = {norm(c.get(key)) for c in build.load() for key in ("company", "slug")}
     feedback = build.workspace_path("feedback.md")
@@ -91,16 +114,18 @@ def main():
         hits = [t for t in tags if re.search(rf"\b{re.escape(t)}\b", text)]
         if tags and not hits:
             continue
-        # More matching tags, newer batch and a smaller team (more likely to answer) rank higher.
-        score = len(hits) * 3 + (batch_year(c.get("batch")) - since) + (2 if size and size <= 40 else 0)
+        # More matching tags, a newer batch and a team of 5-50 rank higher; near-ties mix per student.
+        score = len(hits) * 3 + (batch_year(c.get("batch")) - since) + size_bonus(size)
         out.append({"name": c.get("name"), "website": c.get("website"), "yc_url": c.get("url"),
                     "batch": c.get("batch"), "team_size": size, "location": c.get("all_locations"),
                     "tags": (c.get("tags") or [])[:6], "one_liner": c.get("one_liner"), "score": score,
-                    "_key": batch_key(c.get("batch"))})
-    out.sort(key=lambda x: (x["score"], x["_key"]), reverse=True)
-    out = out[:limit]
+                    "_key": batch_key(c.get("batch")), "_rank": score + jitter(c.get("name") or "")})
+    out.sort(key=lambda x: (x["_rank"], x["_key"]), reverse=True)
+    # With --roles, research up to ten and keep the best; a role signal is worth the extra reads.
+    out = out[:min(MAX_LIMIT, limit * 2) if "--roles" in sys.argv else limit]
     for x in out:
         x.pop("_key")
+        x.pop("_rank")
 
     if "--roles" in sys.argv:
         kw = cfg.get("role_keywords", [])
@@ -158,7 +183,11 @@ def main():
             return x
 
         out = [lookup(company) for company in out]
-        out.sort(key=lambda company: max((role["posted"] for role in company["roles"]), default=""), reverse=True)
+        # An internship or keyword match beats a related seat; then the freshest role wins.
+        out.sort(key=lambda company: (any(role.get("match") == "exact" for role in company["roles"]),
+                                      max((role["posted"] for role in company["roles"]), default="")),
+                 reverse=True)
+        out = out[:limit]
     print(json.dumps(out, indent=1))
 
 

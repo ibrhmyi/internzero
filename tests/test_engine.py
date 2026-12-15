@@ -70,6 +70,7 @@ class WorkspaceTest(unittest.TestCase):
                     "jobs": [{"title": "Engineering intern", "type": "internship", "posted": date, "url": url}]}
 
         with (patch.object(discover, "fetch", return_value=self.companies(20)),
+              patch.object(discover, "tiebreak", return_value=lambda name: 0),
               patch.object(signals, "yc", side_effect=get_yc),
               patch.object(signals, "detect", return_value=None),
               patch.object(signals, "find", return_value=None)):
@@ -77,6 +78,54 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(order, [f"c{i}" for i in range(10)])
         self.assertEqual(result[0]["name"], "Company 3")
         self.assertTrue(all(not row["roles"] for row in result[1:]))
+
+    def test_role_research_reads_ten_and_keeps_five_with_internships_first(self):
+        order = []
+
+        def get_yc(slug):
+            order.append(slug)
+            jobs = {"c7": [{"title": "Software Engineering Intern", "type": "Internship", "posted": days_ago(30)}],
+                    "c2": [{"title": "Software Engineer", "type": "Full-time", "posted": days_ago(1)}]}.get(slug, [])
+            return {"founders": [], "yc_url": "https://example.com/company",
+                    "jobs": [dict(job, url=f"https://jobs.example.com/{slug}") for job in jobs]}
+
+        with (patch.object(discover, "fetch", return_value=self.companies(12)),
+              patch.object(discover, "tiebreak", return_value=lambda name: 0),
+              patch.object(signals, "yc", side_effect=get_yc),
+              patch.object(signals, "detect", return_value=None),
+              patch.object(signals, "find", return_value=None)):
+            result = self.discover("--roles")
+        self.assertEqual(len(order), 10)
+        self.assertEqual([row["name"] for row in result[:2]], ["Company 7", "Company 2"])
+        self.assertEqual(len(result), 5)
+
+    def test_discovery_skips_pairs_by_default_and_ranks_five_to_fifty_people_higher(self):
+        companies = self.companies(3)
+        for company, size in zip(companies, (2, 4, 12)):
+            company["team_size"] = size
+        with (patch.object(discover, "fetch", return_value=companies),
+              patch.object(discover, "tiebreak", return_value=lambda name: 0)):
+            self.assertEqual([row["team_size"] for row in self.discover()], [12, 4])
+            sizes = [row["team_size"] for row in self.discover("--min-team", "2")]
+            self.assertEqual((sizes[0], sorted(sizes)), (12, [2, 4, 12]))
+
+    def test_near_ties_shuffle_per_seed_and_repeat_for_the_same_seed(self):
+        with patch.object(discover, "fetch", return_value=self.companies(12)):
+            first = [row["name"] for row in self.discover("--seed", "student-a")]
+            again = [row["name"] for row in self.discover("--seed", "student-a")]
+            other = [row["name"] for row in self.discover("--seed", "student-b")]
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other)
+
+    def test_save_keeps_interests_for_later_runs(self):
+        companies = self.companies(2)
+        companies[0]["tags"] = ["Developer Tools"]
+        with patch.object(discover, "fetch", return_value=companies):
+            self.discover("--save", "--tags", "developer tools", "--where", "san francisco")
+            saved = json.loads((self.root / "config.json").read_text(encoding="utf-8"))["discover"]
+            self.assertEqual((saved["tags"], saved["where"], saved["min_team"]),
+                             (["developer tools"], ["san francisco"], 3))
+            self.assertEqual([row["name"] for row in self.discover()], ["Company 0"])
 
     def test_discovery_keeps_board_intern_titles_without_keywords(self):
         jobs = [{"title": title, "posted": days_ago(1), "url": f"https://example.org/jobs/{i}"}

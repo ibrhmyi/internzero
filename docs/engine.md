@@ -6,8 +6,12 @@ They use Python 3.10 or newer and no packages. Run the commands below from the i
 `internzero` skill directory, or from `skills/internzero/` in a source checkout.
 
 - `python3 scripts/discover.py --roles` starts with the yc-oss mirror. It shortlists five by
-  default, researches at most ten companies sequentially and prioritizes dated, relevant roles
-  in the last 60 days. Consider a sourced launch next, then funding. Skip when there's no fit.
+  default: it researches up to ten companies sequentially and keeps those with dated, relevant
+  roles in the last 60 days, internships first. Consider a sourced launch next, then funding.
+  Skip when there's no fit. It keeps teams of three or more (`--min-team 2` includes pairs) and
+  ranks 5–50 people higher. Near-ties are shuffled per student and day so students with the same
+  interests don't all reach the same founders; `--seed` repeats a run. `--save` stores `--where`,
+  `--tags` and team limits in `config.json` for later runs.
 - `python3 scripts/signals.py yc <slug>` reads one YC company. Use `detect <careers-url>` and
   `roles <board> <slug>` for Greenhouse, Lever or Ashby. Treat relative YC dates as approximate.
 - `python3 scripts/signals.py emails <page-url>` finds addresses published on one public page.
